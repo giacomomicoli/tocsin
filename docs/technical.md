@@ -33,7 +33,7 @@ not an error while another source or a page to check by hand is left: the
 check moves on to it.
 | `$Revision: N $` in `Ver.lua` | Appended when `## Version` is just `9.6` |
 | `## Interface` vs the game's build | *No .toc for Retail* / *out of date* decided by numbers, not guesses |
-| Same GitHub repo, `## Dependencies` / `## X-Part-Of`, or `## OptionalDeps` by the same author | Grouped as a family |
+| Same GitHub repo, `## X-Part-Of`, `## Dependencies` by the same author (or by a plugin named after its core, `HandyNotes_X`), or `## OptionalDeps` by the same author | Grouped as a family; a library another author's addon requires (QuestieDB) stays on its own |
 
 An addon's companions inherit its repository, so *Routine Data* is checked
 against the same place as *Routine*. When one repository releases several
