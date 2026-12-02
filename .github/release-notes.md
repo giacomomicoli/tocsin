@@ -24,20 +24,30 @@ Prefer not to run a downloaded program? The same build takes three commands
 from the source, on either system: see
 [Building it yourself](https://github.com/giacomomicoli/tocsin#building-it-yourself).
 
-### What's new in 0.4.2
+### What's new in 0.4.3
 
-A maintenance release: nothing changes in what you see or do.
+Fixes for addons that Tocsin placed in the wrong family or didn't see at all.
 
-- **A security update in a library Tocsin uses.** The URL library had a
-  flaw: a crafted, deeply nested `blob:` address could overflow the stack
-  when its origin was asked for. Tocsin never handles such addresses, but
-  the fixed version (url 2.5.9) is in now.
-  ([#50](https://github.com/giacomomicoli/tocsin/pull/50))
-- **Getting ready for the Microsoft Store.** Each release now also builds a
-  package for the Store, where Microsoft signs it: once it is published
-  there, Windows will install Tocsin without the warning above, Smart App
-  Control included. Until then, the zip below is the way to get it.
-  ([#50](https://github.com/giacomomicoli/tocsin/pull/50))
+- **An addon is no longer taken for one its readme mentions.** When an
+  addon's `.toc` doesn't say where it is published, Tocsin looks for a
+  GitHub link in its changelog or readme. It used to take the first one,
+  even a link to another project the readme only cites: the addon was then
+  checked against that project's releases, offered as an update to the
+  other project's version, and listed in its family. Now the link counts
+  only when the repository is named after the addon.
+  ([#53](https://github.com/giacomomicoli/tocsin/pull/53))
+- **QuestieDB is seen again.** Its "baked" build ships a `.toc` of 15 MB,
+  far past the size Tocsin reads, so it looked uninstalled, the addons
+  that need it showed it as missing, and *Install* fetched it from the
+  wrong place and stopped. Tocsin now reads the beginning of such a file,
+  where the addon describes itself, still within the same limit.
+  ([#53](https://github.com/giacomomicoli/tocsin/pull/53))
+- **A shared library stays its own addon.** An addon that requires a
+  library by another author (QuestieDB, used by Questie and by others) no
+  longer takes it into its family, where removing or disabling the addon
+  would have removed or disabled the library too. Plugins named after the
+  addon they extend (`HandyNotes_…`) are still grouped with it.
+  ([#53](https://github.com/giacomomicoli/tocsin/pull/53))
 
 New in 0.4.0, for those coming from 0.3: Tocsin runs on Linux, with a
 `.tar.gz` next to the Windows zip. See the
