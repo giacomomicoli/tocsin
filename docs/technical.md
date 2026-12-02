@@ -25,7 +25,7 @@ well-known files in the addon's root are consulted too — read-only, size-cappe
 | GitHub link in `X-Website` | GitHub, no key needed |
 | `X-WoWI-ID` / `X-Tukui-ProjectID` | WoWInterface / Tukui, no key needed |
 | `X-Curse-Project-ID`, or failing it a `curseforge.com/wow/addons/<slug>` page in `X-Website` | CurseForge, with your key (the page is looked up by its slug) |
-| GitHub link only in `CHANGELOG` or `README` | GitHub, no key needed, after every source the `.toc` declares |
+| GitHub link only in `CHANGELOG` or `README`, to a repository named after the addon (folder or title) | GitHub, no key needed, after every source the `.toc` declares |
 | Any other `X-Website` | Shown as *Check manually* |
 
 A source that answers 404 (a repository made private, a project deleted) is

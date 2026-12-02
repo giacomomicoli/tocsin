@@ -358,8 +358,9 @@ impl InstalledAddon {
             _ => Version::parse(v),
         });
 
-        let sources = with_discovered_github(SourceRef::candidates_from_toc(&toc), &listing);
         let display_name = toc.title().unwrap_or_else(|| folder.clone());
+        let names = [folder.as_str(), display_name.as_str()];
+        let sources = with_discovered_github(SourceRef::candidates_from_toc(&toc), &listing, &names);
         Some(Self {
             folder,
             path: dir.to_path_buf(),
@@ -406,12 +407,17 @@ impl InstalledAddon {
 /// skipped, so Routine (an id, a repository only in its changelog) is still
 /// checked on GitHub; with one, the `.toc` wins. Ranking the docs link first
 /// sent Auctionator 341, installed from CurseForge, to the repository in its
-/// changelog header, which answers 404 since it went private.
-fn with_discovered_github(mut sources: Vec<SourceRef>, listing: &DirListing) -> Vec<SourceRef> {
+/// changelog header, which answers 404 since it went private. `names` (the
+/// folder, the title) keep a link to another project from counting.
+fn with_discovered_github(
+    mut sources: Vec<SourceRef>,
+    listing: &DirListing,
+    names: &[&str],
+) -> Vec<SourceRef> {
     if sources.iter().any(|s| matches!(s, SourceRef::Github { .. })) {
         return sources;
     }
-    if let Some(gh) = discover::github_from_listing(listing) {
+    if let Some(gh) = discover::github_from_listing(listing, names) {
         let at = sources
             .iter()
             .position(|s| matches!(s, SourceRef::Manual { .. }))

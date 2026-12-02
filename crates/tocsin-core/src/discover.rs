@@ -2,8 +2,9 @@
 //! `.toc` admits to. Everything here is best-effort, read-only and bounded:
 //! only a handful of small, well-known top-level files are ever opened.
 //!
-//! * A `github.com/owner/repo` link in `CHANGELOG`/`README` (Routine publishes
-//!   on GitHub but its `.toc` only lists Wago and CurseForge).
+//! * A `github.com/owner/repo` link in `CHANGELOG`/`README` to a repository
+//!   named after the addon (Routine publishes on GitHub but its `.toc` only
+//!   lists Wago and CurseForge).
 //! * An SVN `$Revision: N $` keyword in `Ver.lua`/`Version.lua` (Zygor's
 //!   `.toc` says `9.6`, the real build number lives there).
 
@@ -165,13 +166,22 @@ pub(crate) fn same_file(_: &std::fs::Metadata, _: &std::fs::Metadata) -> bool {
     true
 }
 
-/// Look for a GitHub repository link in the addon's top-level docs.
-pub fn github_from_docs(dir: &Path) -> Option<SourceRef> {
-    github_from_listing(&DirListing::read(dir).ok()?)
+/// Look for a GitHub repository link to this addon in its top-level docs.
+///
+/// `names` are what the addon is called (its folder, its `## Title`); see
+/// [`github_from_listing`].
+pub fn github_from_docs(dir: &Path, names: &[&str]) -> Option<SourceRef> {
+    github_from_listing(&DirListing::read(dir).ok()?, names)
 }
 
 /// [`github_from_docs`] on a folder already listed.
-pub fn github_from_listing(listing: &DirListing) -> Option<SourceRef> {
+///
+/// Only a repository whose name matches one of `names` counts: a README
+/// links the projects it borrows from too. ForeverRoute's README cites
+/// `github.com/Krelock/NodeSight` as a reference, and taking that first link
+/// checked ForeverRoute against NodeSight's releases and grouped the two.
+/// Routine's changelog links `LoyalFTW/Midnight-Routine`, which does match.
+pub fn github_from_listing(listing: &DirListing, names: &[&str]) -> Option<SourceRef> {
     for base in DOC_FILES {
         for ext in DOC_EXTS {
             let name = if ext.is_empty() {
@@ -182,8 +192,9 @@ pub fn github_from_listing(listing: &DirListing) -> Option<SourceRef> {
             let Some(text) = listing.read_small_ci(&name, MAX_FILE_BYTES) else {
                 continue;
             };
-            if let Some(src) = first_github_link(&text) {
-                return Some(src);
+            let found = github_links(&text).find(|s| repo_matches(s, names));
+            if found.is_some() {
+                return found;
             }
         }
     }
@@ -192,20 +203,56 @@ pub fn github_from_listing(listing: &DirListing) -> Option<SourceRef> {
 
 /// Extract the first `github.com/owner/repo` occurrence from free text.
 pub fn first_github_link(text: &str) -> Option<SourceRef> {
+    github_links(text).next()
+}
+
+/// Every `github.com/owner/repo` occurrence in free text, in order.
+fn github_links(text: &str) -> impl Iterator<Item = SourceRef> + '_ {
     let mut rest = text;
-    while let Some(at) = rest.find("github.com/") {
-        let candidate = &rest[at..];
-        // Up to the first whitespace or markdown delimiter.
-        let end = candidate
-            .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '<'))
-            .unwrap_or(candidate.len());
-        let url = format!("https://{}", &candidate[..end]);
-        if let Some(src) = github::parse_repo_url(&url) {
-            return Some(src);
+    std::iter::from_fn(move || {
+        while let Some(at) = rest.find("github.com/") {
+            let candidate = &rest[at..];
+            // Up to the first whitespace or markdown delimiter.
+            let end = candidate
+                .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '<'))
+                .unwrap_or(candidate.len());
+            let url = format!("https://{}", &candidate[..end]);
+            rest = &rest[at + "github.com/".len()..];
+            if let Some(src) = github::parse_repo_url(&url) {
+                return Some(src);
+            }
         }
-        rest = &rest[at + "github.com/".len()..];
-    }
-    None
+        None
+    })
+}
+
+/// Shortest name that may match inside a longer one: `UI` or `DB` alone would
+/// match half of GitHub.
+const MIN_NAME_MATCH: usize = 4;
+
+/// Whether a GitHub repository is named after the addon: equal names once
+/// case and punctuation are dropped, or one containing the other
+/// (`Midnight-Routine` for `MidnightRoutine` and for the title `Routine`,
+/// `wow-noderadar` for `NodeRadar`).
+fn repo_matches(source: &SourceRef, names: &[&str]) -> bool {
+    let SourceRef::Github { repo, .. } = source else {
+        return false;
+    };
+    let repo = squash(repo);
+    names.iter().map(|n| squash(n)).any(|name| {
+        !name.is_empty()
+            && (name == repo
+                || (name.len() >= MIN_NAME_MATCH && repo.contains(&name))
+                || (repo.len() >= MIN_NAME_MATCH && name.contains(&repo)))
+    })
+}
+
+/// Lower-case ASCII letters and digits only.
+fn squash(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 /// Find an SVN-style `$Revision: 37349 $` in the addon's version file, if any.
@@ -271,6 +318,52 @@ mod tests {
     }
 
     #[test]
+    fn docs_link_must_name_the_addon() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = tmp.path();
+        // ForeverRoute's README cites the addons it learned from; none is its own.
+        std::fs::write(
+            d.join("README.md"),
+            "La sorgente di [NodeSight](https://github.com/Krelock/NodeSight/blob/main/NodeSight.lua)\n\
+             e la [documentazione](https://github.com/Gethe/wow-ui-source/blob/forever/x.lua).\n",
+        )
+        .unwrap();
+        let l = DirListing::read(d).unwrap();
+        assert_eq!(github_from_listing(&l, &["ForeverRoute", "ForeverRoute"]), None);
+        assert!(github_from_listing(&l, &["NodeSight"]).is_some());
+
+        // A later link to the addon's own repository is still found.
+        std::fs::write(
+            d.join("CHANGELOG.md"),
+            "Thanks to https://github.com/Krelock/NodeSight\n\
+             ## [v12.0.351](https://github.com/LoyalFTW/Midnight-Routine/tree/v12.0.351)\n",
+        )
+        .unwrap();
+        let l = DirListing::read(d).unwrap();
+        assert!(matches!(
+            github_from_listing(&l, &["MidnightRoutine", "Routine"]),
+            Some(SourceRef::Github { repo, .. }) if repo == "Midnight-Routine"
+        ));
+    }
+
+    #[test]
+    fn repo_names_match_loosely_but_not_on_short_words() {
+        let gh = |repo: &str| SourceRef::Github {
+            owner: "o".into(),
+            repo: repo.into(),
+            tag_prefix: None,
+        };
+        assert!(repo_matches(&gh("Midnight-Routine"), &["MidnightRoutine"]));
+        assert!(repo_matches(&gh("Midnight-Routine"), &["Routine"]));
+        assert!(repo_matches(&gh("wow-noderadar"), &["NodeRadar"]));
+        assert!(repo_matches(&gh("Details-Damage-Meter"), &["Details"]));
+        assert!(repo_matches(&gh("UI"), &["UI"]));
+        assert!(!repo_matches(&gh("wow-ui-source"), &["UI"]));
+        assert!(!repo_matches(&gh("skillup-forever"), &["ForeverRoute"]));
+        assert!(!repo_matches(&gh("NodeSight"), &["ForeverRoute", ""]));
+    }
+
+    #[test]
     fn parses_svn_keyword() {
         let lua = r#"ZGV.revision = tonumber(string.sub("$Revision: 37349 $", 12, -3))"#;
         assert_eq!(parse_revision_keyword(lua), Some(37349));
@@ -284,7 +377,7 @@ mod tests {
         std::fs::write(tmp.path().join("changelog.MD"), "https://github.com/a/b\n").unwrap();
         std::fs::write(tmp.path().join("Ver.lua"), "$Revision: 7 $").unwrap();
         assert!(matches!(
-            github_from_docs(tmp.path()),
+            github_from_docs(tmp.path(), &["B"]),
             Some(SourceRef::Github { .. })
         ));
         assert_eq!(svn_revision(tmp.path()), Some(7));
@@ -297,7 +390,7 @@ mod tests {
         std::fs::write(d.join("README.md"), "https://github.com/readme/repo\n").unwrap();
         std::fs::write(d.join("CHANGELOG.txt"), "https://github.com/txt/repo\n").unwrap();
         std::fs::write(d.join("CHANGELOG.md"), "https://github.com/md/repo\n").unwrap();
-        let owner = |l: &DirListing| match github_from_listing(l) {
+        let owner = |l: &DirListing| match github_from_listing(l, &["Repo"]) {
             Some(SourceRef::Github { owner, .. }) => owner,
             other => panic!("{other:?}"),
         };
@@ -323,7 +416,7 @@ mod tests {
         std::fs::write(d.join("CHANGES.md"), big).unwrap();
         std::fs::write(d.join("Version.lua"), "$Revision: 12 $").unwrap();
         let l = DirListing::read(d).unwrap();
-        assert_eq!(github_from_listing(&l), None);
+        assert_eq!(github_from_listing(&l, &["repo"]), None);
         assert_eq!(svn_revision_in(&l), Some(12));
         assert!(matches!(
             read_regular_file(&d.join("CHANGES.md"), MAX_FILE_BYTES).unwrap(),
@@ -357,7 +450,7 @@ mod tests {
         let l = DirListing::read(&d).unwrap();
         assert_eq!(l.find_ci("ver.lua").map(|e| e.kind), Some(EntryKind::Link));
         assert!(matches!(
-            github_from_listing(&l),
+            github_from_listing(&l, &["repo"]),
             Some(SourceRef::Github { owner, .. }) if owner == "real"
         ));
         assert_eq!(svn_revision_in(&l), None);
