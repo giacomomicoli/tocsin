@@ -5,7 +5,9 @@
 //!
 //! * one names the other in `## Dependencies` / `## RequiredDeps` (either
 //!   direction: a module depends on its core, Routine depends on its data),
-//!   or in `## OptionalDeps` when both carry the same `## Author`;
+//!   when both carry the same `## Author`, either has none, or the dependent
+//!   is named after the other (a third-party `HandyNotes_X` plugin); or in
+//!   `## OptionalDeps` when both carry the same `## Author`;
 //! * one declares `## X-Part-Of: <folder>` pointing at the other;
 //! * both resolve to the same GitHub repository;
 //! * one lists the other in `## X-Tukui-ProjectFolders` (ElvUI's siblings);
@@ -50,7 +52,7 @@ pub fn group(addons: &[InstalledAddon]) -> Vec<Family> {
     for (i, a) in addons.iter().enumerate() {
         for dep in a.toc.dependencies() {
             if let Some(j) = lookup(&dep) {
-                if j != i {
+                if j != i && hard_dependency_groups(a, &addons[j]) {
                     uf.union(i, j);
                     depended_on[j] += 1;
                 }
@@ -133,6 +135,35 @@ pub fn group(addons: &[InstalledAddon]) -> Vec<Family> {
         .collect();
     families.sort_by_key(|f| addons[f.head].display_name.to_ascii_lowercase());
     families
+}
+
+/// Whether `dependent`'s hard dependency on `dep` makes them one family.
+///
+/// Across authors, a dependency is often a shared library rather than a
+/// part: ForeverRoute (by Jack) requires QuestieDB, which Questie uses too.
+/// Grouping them put QuestieDB under ForeverRoute, where removing or
+/// disabling the family would have taken it away from Questie. A plugin
+/// named after its core (`HandyNotes_Extras`, `HandyNotes: Third Party`)
+/// still joins it, whoever wrote it, and so does any addon without an author.
+fn hard_dependency_groups(dependent: &InstalledAddon, dep: &InstalledAddon) -> bool {
+    let (Some(a), Some(b)) = (dependent.toc.author(), dep.toc.author()) else {
+        return true;
+    };
+    if a.trim().eq_ignore_ascii_case(b.trim()) {
+        return true;
+    }
+    let core = squash(&dep.folder);
+    !core.is_empty()
+        && (squash(&dependent.folder).starts_with(&core)
+            || squash(&dependent.display_name).starts_with(&core))
+}
+
+/// Lower-case ASCII letters and digits only (`HandyNotes: X` → `handynotesx`).
+fn squash(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 fn pick_head(
@@ -317,6 +348,57 @@ mod tests {
         assert_eq!(fams.len(), 2);
         let routine = fams.iter().find(|f| f.head == 0).unwrap();
         assert_eq!(routine.members, vec![1]);
+    }
+
+    #[test]
+    fn a_shared_library_by_another_author_stays_apart() {
+        let addons = vec![
+            addon(
+                "ForeverRoute",
+                "## Title: ForeverRoute\n## Author: Jack\n## Dependencies: QuestieDB\n## OptionalDeps: TomTom\n",
+            ),
+            addon(
+                "ForeverRoute_Professions",
+                "## Title: ForeverRoute - Professioni\n## Author: Jack\n## Dependencies: ForeverRoute\n\
+                 ## X-Part-Of: ForeverRoute\n",
+            ),
+            addon(
+                "QuestieDB",
+                "## Title: QuestieDB\n## Author: Code: Logonz Data: Muehe/TheCrux(BreakBB)\n",
+            ),
+            addon(
+                "Questie",
+                "## Title: Questie|cFF00FF00 v12.17.1|r\n## Author: Aero/Logon/Muehe\n## OptionalDeps: QuestieDB\n",
+            ),
+        ];
+        let fams = group(&addons);
+        assert_eq!(fams.len(), 3);
+        let fr = fams
+            .iter()
+            .find(|f| addons[f.head].folder == "ForeverRoute")
+            .unwrap();
+        assert_eq!(fr.members, vec![1]);
+        assert!(fams.iter().any(|f| f.head == 2 && f.members.is_empty()));
+        assert!(fams.iter().any(|f| f.head == 3 && f.members.is_empty()));
+    }
+
+    #[test]
+    fn third_party_plugins_named_after_their_core_join_it() {
+        let addons = vec![
+            addon("HandyNotes", "## Title: HandyNotes\n## Author: Nevcairiel\n"),
+            addon(
+                "HandyNotes_ThirdParty",
+                "## Title: HandyNotes: Third Party\n## Author: Someone Else\n## Dependencies: HandyNotes\n",
+            ),
+            addon(
+                "TreasureMap",
+                "## Title: HandyNotes: Treasures\n## Author: Another\n## Dependencies: HandyNotes\n",
+            ),
+        ];
+        let fams = group(&addons);
+        assert_eq!(fams.len(), 1);
+        assert_eq!(fams[0].head, 0);
+        assert_eq!(fams[0].members, vec![1, 2]);
     }
 
     #[test]

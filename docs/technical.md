@@ -25,7 +25,7 @@ well-known files in the addon's root are consulted too — read-only, size-cappe
 | GitHub link in `X-Website` | GitHub, no key needed |
 | `X-WoWI-ID` / `X-Tukui-ProjectID` | WoWInterface / Tukui, no key needed |
 | `X-Curse-Project-ID`, or failing it a `curseforge.com/wow/addons/<slug>` page in `X-Website` | CurseForge, with your key (the page is looked up by its slug) |
-| GitHub link only in `CHANGELOG` or `README` | GitHub, no key needed, after every source the `.toc` declares |
+| GitHub link only in `CHANGELOG` or `README`, to a repository named after the addon (folder or title) | GitHub, no key needed, after every source the `.toc` declares |
 | Any other `X-Website` | Shown as *Check manually* |
 
 A source that answers 404 (a repository made private, a project deleted) is
@@ -33,7 +33,7 @@ not an error while another source or a page to check by hand is left: the
 check moves on to it.
 | `$Revision: N $` in `Ver.lua` | Appended when `## Version` is just `9.6` |
 | `## Interface` vs the game's build | *No .toc for Retail* / *out of date* decided by numbers, not guesses |
-| Same GitHub repo, `## Dependencies` / `## X-Part-Of`, or `## OptionalDeps` by the same author | Grouped as a family |
+| Same GitHub repo, `## X-Part-Of`, `## Dependencies` by the same author (or by a plugin named after its core, `HandyNotes_X`), or `## OptionalDeps` by the same author | Grouped as a family; a library another author's addon requires (QuestieDB) stays on its own |
 
 An addon's companions inherit its repository, so *Routine Data* is checked
 against the same place as *Routine*. When one repository releases several
@@ -161,7 +161,9 @@ that way:
   16 MiB (it is about 6 MB), decoded off the async workers, kept in memory
   only, and fetched at most once every six hours.
 - Files it reads: `.toc`, `CHANGELOG`/`README`, `Ver.lua` in each addon, and
-  Blizzard's `.flavor.info` / `.build.info` — top level only, size-capped,
+  Blizzard's `.flavor.info` / `.build.info` — top level only, size-capped
+  (a `.toc` over 1 MiB, like QuestieDB's 15 MB "baked" build, is read up to
+  its first 1 MiB, where the header is; the other files are skipped whole),
   never through a symlink or junction (a linked `.toc` or doc file is
   ignored, a linked addon folder is skipped). When a game folder is added,
   the picked folder is listed one level deep (no further) to find flavor
