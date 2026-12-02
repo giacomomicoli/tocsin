@@ -189,6 +189,9 @@ that way:
   program; no asset file is read at runtime.
 - Writes only inside `AddOns` (the addon folders it installs, plus its three
   dot-folders) and its own cache directory. Never `WTF`, never anything else.
+  The Microsoft Store package (see [microsoft-store.md](microsoft-store.md))
+  runs the same exe with only the `runFullTrust` capability; Windows moves
+  its settings and cache into the package's own folder, nothing else changes.
   If one of the dot-folders, or an addon folder about to be moved, is a link,
   Tocsin refuses to touch it rather than write wherever it points.
 - *Move up* on a folder that wraps addon folders renames each of them from

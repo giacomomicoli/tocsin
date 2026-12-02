@@ -29,7 +29,8 @@ reference of every page) is a project skill:
 
 Other places worth knowing: `fixtures/README.md` (reference scenarios for
 tests), `tocsin.example.toml` (config example), `docs/install-design.md`
-(install and rollback design), `deny.toml` (dependency policy).
+(install and rollback design), `docs/microsoft-store.md` (the Store package
+and how it is submitted), `deny.toml` (dependency policy).
 
 ## Build and test commands
 
