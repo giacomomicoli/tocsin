@@ -24,22 +24,20 @@ Prefer not to run a downloaded program? The same build takes three commands
 from the source, on either system: see
 [Building it yourself](https://github.com/giacomomicoli/tocsin#building-it-yourself).
 
-### What's new in 0.4.1
+### What's new in 0.4.2
 
-A maintenance release: nothing changes in what you see or do. If 0.4.0
-works for you, there is no hurry to replace it.
+A maintenance release: nothing changes in what you see or do.
 
-- **Linux: the check behind *Add game folder* moved to a newer library.**
-  When the folder window gives nothing back, Tocsin asks the desktop
-  whether it has a file chooser at all, so it can tell you what to install.
-  That question now goes through the current version of the D-Bus library
-  it uses (zbus 6), which keeps the Linux build in step with its
-  dependencies. Same question, same answer, same message. The Linux
-  download is about 350 KB larger until another library Tocsin uses makes
-  the same move.
-  ([#42](https://github.com/giacomomicoli/tocsin/pull/42))
-- **Windows: no change.** The zip is rebuilt from the same code as 0.4.0;
-  only the version number differs.
+- **A security update in a library Tocsin uses.** The URL library had a
+  flaw: a crafted, deeply nested `blob:` address could overflow the stack
+  when its origin was asked for. Tocsin never handles such addresses, but
+  the fixed version (url 2.5.9) is in now.
+  ([#50](https://github.com/giacomomicoli/tocsin/pull/50))
+- **Getting ready for the Microsoft Store.** Each release now also builds a
+  package for the Store, where Microsoft signs it: once it is published
+  there, Windows will install Tocsin without the warning above, Smart App
+  Control included. Until then, the zip below is the way to get it.
+  ([#50](https://github.com/giacomomicoli/tocsin/pull/50))
 
 New in 0.4.0, for those coming from 0.3: Tocsin runs on Linux, with a
 `.tar.gz` next to the Windows zip. See the
