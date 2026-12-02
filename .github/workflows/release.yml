@@ -54,6 +54,73 @@ jobs:
           path: ${{ env.ZIP }}
           if-no-files-found: error
 
+  # The Microsoft Store package, built from the exe in the zip above (not a
+  # second build). It is unsigned and stays a workflow artifact, never a
+  # release asset: Windows installs an MSIX only once the Store has signed it,
+  # so it goes to Partner Center by hand (docs/microsoft-store.md). Skipped
+  # until the Partner Center identity is in the repository variables.
+  msix:
+    needs: windows
+    if: vars.MSIX_PUBLISHER != ''
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+      - name: Package
+        shell: pwsh
+        env:
+          IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          # The Store wants four numbers and a last one of 0: v0.4.1 -> 0.4.1.0.
+          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+)\.(\d+)\.(\d+)$') {
+            Write-Error "tag $env:GITHUB_REF_NAME is not vX.Y.Z: the Store needs a numeric version"
+            exit 1
+          }
+          $version = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+          foreach ($v in 'IDENTITY_NAME', 'PUBLISHER', 'PUBLISHER_DISPLAY_NAME') {
+            if (-not (Get-Item "env:$v").Value) { Write-Error "repository variable MSIX_$v is empty"; exit 1 }
+          }
+
+          $name = "tocsin-$env:GITHUB_REF_NAME-windows-x64"
+          Expand-Archive "$name.zip" -DestinationPath unzipped
+          $layout = "msix-layout"
+          Copy-Item -Recurse "unzipped/$name" $layout
+          Copy-Item -Recurse crates/tocsin/assets/windows/msix/Assets "$layout/Assets"
+
+          # Values are XML-escaped: a publisher name may hold an `&`.
+          $manifest = Get-Content -Raw -Encoding utf8 crates/tocsin/assets/windows/msix/AppxManifest.xml
+          $values = @{
+            IDENTITY_NAME = $env:IDENTITY_NAME
+            PUBLISHER = $env:PUBLISHER
+            PUBLISHER_DISPLAY_NAME = $env:PUBLISHER_DISPLAY_NAME
+            VERSION = $version
+          }
+          foreach ($k in $values.Keys) {
+            $manifest = $manifest.Replace("{{$k}}", [Security.SecurityElement]::Escape($values[$k]))
+          }
+          if ($manifest -match '\{\{') { Write-Error "a placeholder is left in AppxManifest.xml"; exit 1 }
+          [IO.File]::WriteAllText("$PWD/$layout/AppxManifest.xml", $manifest, [Text.UTF8Encoding]::new($false))
+
+          # makeappx ships with the Windows SDK on the runner; take the newest.
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          if (-not $makeappx) { Write-Error "makeappx.exe not found"; exit 1 }
+          $msix = "tocsin-$env:GITHUB_REF_NAME-x64.msix"
+          & $makeappx.FullName pack /d $layout /p $msix /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "MSIX=$msix" | Out-File -Encoding ascii -Append $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v7
+        with:
+          name: msix
+          path: ${{ env.MSIX }}
+          if-no-files-found: error
+
   linux:
     # The binary asks for the glibc of the machine that built it and won't
     # start on an older one, so this is the oldest Ubuntu GitHub still
