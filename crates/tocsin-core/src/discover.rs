@@ -109,7 +109,7 @@ impl DirListing {
         }
         match read_regular_file(&self.dir.join(&entry.name), max).ok()? {
             Bounded::Read(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
-            Bounded::TooLarge(_) | Bounded::NotAFile => None,
+            Bounded::TooLarge | Bounded::NotAFile => None,
         }
     }
 }
@@ -119,8 +119,8 @@ impl DirListing {
 pub(crate) enum Bounded {
     /// The whole file, at most the cap.
     Read(Vec<u8>),
-    /// Larger than the cap (size as seen).
-    TooLarge(u64),
+    /// Larger than the cap.
+    TooLarge,
     /// A link, a folder or something else that is not a regular file.
     NotAFile,
 }
@@ -139,20 +139,49 @@ pub(crate) fn read_regular_file(path: &Path, max: u64) -> std::io::Result<Bounde
         return Ok(Bounded::NotAFile);
     }
     if meta.len() > max {
-        return Ok(Bounded::TooLarge(meta.len()));
+        return Ok(Bounded::TooLarge);
     }
-    let file = std::fs::File::open(path)?;
-    let opened = file.metadata()?;
-    if !opened.is_file() || !same_file(&meta, &opened) {
+    let Some(file) = open_checked(path, &meta)? else {
         return Ok(Bounded::NotAFile);
-    }
-    let mut bytes = Vec::with_capacity(usize::try_from(opened.len().min(max)).unwrap_or(0));
-    file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
-    let read = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if read > max {
-        return Ok(Bounded::TooLarge(read));
+    };
+    let bytes = read_at_most(file, max.saturating_add(1))?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
+        return Ok(Bounded::TooLarge);
     }
     Ok(Bounded::Read(bytes))
+}
+
+/// The first `max` bytes of a regular file, whatever its size, refusing links
+/// as [`read_regular_file`] does. `None` for a link, a folder or anything else
+/// that is not a regular file.
+pub(crate) fn read_regular_head(path: &Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if !meta.file_type().is_file() {
+        return Ok(None);
+    }
+    let Some(file) = open_checked(path, &meta)? else {
+        return Ok(None);
+    };
+    read_at_most(file, max).map(Some)
+}
+
+/// Open `path`, which `checked` (from `symlink_metadata`) says is a regular
+/// file, and make sure the file opened is that very file.
+fn open_checked(path: &Path, checked: &std::fs::Metadata) -> std::io::Result<Option<std::fs::File>> {
+    let file = std::fs::File::open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() || !same_file(checked, &opened) {
+        return Ok(None);
+    }
+    Ok(Some(file))
+}
+
+/// Read at most `limit` bytes from `file`.
+fn read_at_most(file: std::fs::File, limit: u64) -> std::io::Result<Vec<u8>> {
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(usize::try_from(len.min(limit)).unwrap_or(0));
+    file.take(limit).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 #[cfg(unix)]
@@ -420,7 +449,7 @@ mod tests {
         assert_eq!(svn_revision_in(&l), Some(12));
         assert!(matches!(
             read_regular_file(&d.join("CHANGES.md"), MAX_FILE_BYTES).unwrap(),
-            Bounded::TooLarge(_)
+            Bounded::TooLarge
         ));
         assert!(matches!(
             read_regular_file(&d.join("CHANGELOG"), MAX_FILE_BYTES).unwrap(),

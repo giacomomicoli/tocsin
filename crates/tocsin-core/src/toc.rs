@@ -7,9 +7,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::discover::Bounded;
-
-/// Upper bound on the `.toc` size we are willing to read (they are ~1 KB).
+/// How much of a `.toc` we read (they are ~1 KB). A larger file is read up
+/// to here only: QuestieDB's "baked" build stores its database as `##` lines
+/// after the header, 15 MB of them, and refusing the whole file showed
+/// QuestieDB as not installed and every addon that needs it as broken.
 const MAX_TOC_BYTES: u64 = 1024 * 1024;
 
 /// Parsed metadata of a `.toc` file. Keys are case-insensitive and stored
@@ -22,9 +23,6 @@ pub struct Toc {
 /// Errors produced while reading a `.toc`.
 #[derive(Debug, thiserror::Error)]
 pub enum TocError {
-    /// The file is unreasonably large for a `.toc`.
-    #[error("toc file too large ({0} bytes)")]
-    TooLarge(u64),
     /// A symlink, junction or folder where a `.toc` file was expected. Links
     /// are never followed: they could point anywhere on the disk.
     #[error("toc is not a regular file")]
@@ -32,6 +30,18 @@ pub enum TocError {
     /// Underlying I/O failure.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+/// `bytes` without its last line when the read stopped at `max`: that line
+/// may be cut in the middle (`## Version: 1.0.1` read as `## Version: 1.0`).
+fn whole_lines(bytes: &[u8], max: u64) -> &[u8] {
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) < max {
+        return bytes;
+    }
+    match bytes.iter().rposition(|&b| b == b'\n') {
+        Some(end) => &bytes[..end],
+        None => &[],
+    }
 }
 
 /// Game types Retail evaluates `[AllowLoadGameType …]` against: its own and
@@ -85,14 +95,11 @@ impl Toc {
     /// Read and parse a `.toc` file from disk for the given game types.
     ///
     /// A symlinked `.toc` is refused ([`TocError::NotAFile`]), not followed.
+    /// Only the first [`MAX_TOC_BYTES`] are read; the header comes first.
     pub fn from_path_for(path: &Path, game_types: &[&str]) -> Result<Self, TocError> {
-        let bytes = match crate::discover::read_regular_file(path, MAX_TOC_BYTES)? {
-            Bounded::Read(bytes) => bytes,
-            Bounded::TooLarge(len) => return Err(TocError::TooLarge(len)),
-            Bounded::NotAFile => return Err(TocError::NotAFile),
-        };
+        let bytes = crate::discover::read_regular_head(path, MAX_TOC_BYTES)?.ok_or(TocError::NotAFile)?;
         // Some authors save as Latin-1; be lenient instead of failing.
-        let content = String::from_utf8_lossy(&bytes);
+        let content = String::from_utf8_lossy(whole_lines(&bytes, MAX_TOC_BYTES));
         Ok(Self::parse_for(&content, game_types))
     }
 
@@ -346,15 +353,12 @@ Libs/LibStub/LibStub.lua
     }
 
     #[test]
-    fn reads_regular_toc_and_refuses_links_and_giants() {
+    fn reads_regular_toc_and_refuses_links() {
         let tmp = tempfile::tempdir().unwrap();
         let real = tmp.path().join("Routine.toc");
         std::fs::write(&real, ROUTINE).unwrap();
         assert_eq!(Toc::from_path(&real).unwrap().version(), Some("v12.0.376"));
 
-        let huge = tmp.path().join("Huge.toc");
-        std::fs::write(&huge, vec![b'#'; MAX_TOC_BYTES as usize + 1]).unwrap();
-        assert!(matches!(Toc::from_path(&huge), Err(TocError::TooLarge(_))));
         assert!(matches!(Toc::from_path(tmp.path()), Err(TocError::NotAFile)));
 
         // A .toc symlinked to a file elsewhere is not read from there.
@@ -364,6 +368,32 @@ Libs/LibStub/LibStub.lua
         } else {
             eprintln!("symlinks not permitted here, skipping the link case");
         }
+    }
+
+    #[test]
+    fn giant_toc_is_read_up_to_the_cap() {
+        // QuestieDB "baked": a normal header, then 15 MB of `## X-Quest-…` data.
+        let tmp = tempfile::tempdir().unwrap();
+        let huge = tmp.path().join("QuestieDB_Forever.toc");
+        let mut text = String::from(
+            "## Interface: 16001\n## Title: QuestieDB\n## Version: 1.0.13\n## X-Mode: baked\n\nsrc\\api.lua\n",
+        );
+        let line = "## X-Quest-1-1: oQOBGT+xoQOBGT+xoQOBGT+x\n";
+        while text.len() as u64 <= MAX_TOC_BYTES * 2 {
+            text.push_str(line);
+        }
+        std::fs::write(&huge, &text).unwrap();
+        let toc = Toc::from_path_for(&huge, &["forever"]).unwrap();
+        assert_eq!(toc.title().as_deref(), Some("QuestieDB"));
+        assert_eq!(toc.version(), Some("1.0.13"));
+        assert_eq!(toc.get("x-mode"), Some("baked"));
+    }
+
+    #[test]
+    fn a_line_cut_by_the_cap_is_dropped() {
+        assert_eq!(whole_lines(b"## A: 1\n## B: 2", 100), b"## A: 1\n## B: 2");
+        assert_eq!(whole_lines(b"## A: 1\n## B: 2", 15), b"## A: 1");
+        assert_eq!(whole_lines(b"## Version: 1.0", 15), b"");
     }
 
     #[test]

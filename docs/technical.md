@@ -161,7 +161,9 @@ that way:
   16 MiB (it is about 6 MB), decoded off the async workers, kept in memory
   only, and fetched at most once every six hours.
 - Files it reads: `.toc`, `CHANGELOG`/`README`, `Ver.lua` in each addon, and
-  Blizzard's `.flavor.info` / `.build.info` — top level only, size-capped,
+  Blizzard's `.flavor.info` / `.build.info` — top level only, size-capped
+  (a `.toc` over 1 MiB, like QuestieDB's 15 MB "baked" build, is read up to
+  its first 1 MiB, where the header is; the other files are skipped whole),
   never through a symlink or junction (a linked `.toc` or doc file is
   ignored, a linked addon folder is skipped). When a game folder is added,
   the picked folder is listed one level deep (no further) to find flavor
