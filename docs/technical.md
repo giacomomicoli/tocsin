@@ -209,7 +209,10 @@ that way:
 - The install log (`AddOns\.tocsin-backup\installs.toml`) decides what gets
   moved and deleted, so it is not trusted blindly: it is size-capped, and a
   record naming anything but plain folder names and its own backup folder is
-  dropped on load.
+  dropped on load. An install updates only the record of the zip's own folder (the
+  addon's name, or `install::main_folder`), never one found through another
+  folder: two addons can ship the same library folder, which then moves to
+  the release installed last, and no other release's folders are evicted.
 - Delete is the one permanent deletion of addon files the user asks for. It
   accepts only a family the log records as removed, so it never reaches a
   folder in the game's sight: a disabled addon is first removed (moved to the

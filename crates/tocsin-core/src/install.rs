@@ -173,6 +173,19 @@ impl Log {
         });
     }
 
+    /// Key of the record an install of the release whose main folder is
+    /// `main` updates: the record listing that folder, else one already named
+    /// after it, else a new one under that name. Only the main folder decides.
+    /// Any other folder may be shared: SkillUp Forever and Shortest Path
+    /// Forever both shipped `ForeverCore`, and choosing by it made each install
+    /// take over the other's record and evict the other addon.
+    fn record_key(&self, main: &str) -> String {
+        self.installs
+            .iter()
+            .find(|(_, r)| r.current.folders.iter().any(|f| f == main))
+            .map_or_else(|| main.to_string(), |(k, _)| k.clone())
+    }
+
     /// Key of the record whose current generation contains `folder`, or
     /// `folder` itself when it is a key. A record is one release zip: the
     /// folders it shipped. A family can span several (Routine and RoutineData
@@ -434,27 +447,27 @@ impl Swap {
             return Err(ArchiveError::UnsafeEntry(bad.clone()).into());
         }
         let disabled_root = own_dir(addons_dir, DISABLED_DIR)?;
-        let log = Log::load(addons_dir)?;
-        // The record this zip updates: the one already covering any of its
-        // folders (updating WeakAuras from the WeakAurasOptions row must not open
-        // a second record), else a new one under the requested key when the zip
-        // ships that folder, else under the zip's main folder.
-        // A requested key that already names a *different* release (the family
-        // head, when the GUI once passed it for a member's update) is not reused:
-        // its folders would be evicted as stale.
-        let key: String = match new_folders.iter().find_map(|f| log.key_covering(f)) {
-            Some(k) => k.to_string(),
-            None if new_folders.iter().any(|f| f == req.key)
-                && log
-                    .installs
-                    .get(req.key)
-                    .map_or(true, |r| r.current.folders.is_empty()) =>
-            {
-                req.key.to_string()
+        let mut log = Log::load(addons_dir)?;
+        let main = zip_main_folder(&new_folders, tocs, req.key);
+        let key = log.record_key(&main);
+        // A folder this zip ships that another release's record lists (a shared
+        // library) now belongs to this release, so that record cannot later
+        // claim it, or evict this release's folders through it.
+        for (k, r) in log.installs.iter_mut() {
+            if *k != key {
+                r.current.folders.retain(|f| !new_folders.contains(f));
             }
-            None => main_folder(tocs, req.key).unwrap_or_else(|| req.key.to_string()),
-        };
-        let old = log.installs.get(&key).cloned();
+        }
+        // The record is this release's only if it lists the main folder (or
+        // nothing, once removed). One that lists other folders under this name
+        // was left by Tocsin 0.4.3 and earlier, which keyed a zip by a shared
+        // folder: those folders are not this zip's to evict, and its backup
+        // may hold another addon, so neither is touched.
+        let old = log
+            .installs
+            .get(&key)
+            .filter(|r| r.current.folders.is_empty() || r.current.folders.contains(&main))
+            .cloned();
         // Installing the very zip that is on disk would only throw away the
         // previous generation. Seen with Routine: the GitHub build of v12.0.378
         // says `## Version: v12.0.372` in its .toc, so without this guard every
@@ -798,6 +811,15 @@ pub fn main_folder(folders: &BTreeMap<String, Toc>, name: &str) -> Option<String
         .cloned()
 }
 
+/// The folder that names the release in a zip: the requested one when the
+/// zip ships it (an update from that addon's row), else [`main_folder`].
+fn zip_main_folder(new_folders: &[String], tocs: &BTreeMap<String, Toc>, key: &str) -> String {
+    if new_folders.iter().any(|f| f == key) {
+        return key.to_string();
+    }
+    main_folder(tocs, key).unwrap_or_else(|| key.to_string())
+}
+
 /// Keep only characters safe in a folder name, at most [`MAX_NAME_PART`] of
 /// them, and never a leading or trailing dot: the log validator refuses a
 /// backup folder starting with one, and Windows drops a trailing one.
@@ -959,6 +981,97 @@ mod tests {
                 .version,
             "1"
         );
+    }
+
+    /// SkillUp Forever and Shortest Path Forever, November 2026: two releases
+    /// by one author, each zip shipping the shared `ForeverCore` library.
+    fn shared_core_zips(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let toc = "## Interface: 120105\n";
+        let skillup = |name: &str, version: &str| {
+            let main = format!("## Interface: 120105\n## Version: {version}\n");
+            make_zip(
+                dir,
+                name,
+                &[
+                    ("ForeverCore/ForeverCore.toc", toc),
+                    ("SkillUpForever/SkillUpForever.toc", main.as_str()),
+                ],
+            )
+        };
+        let spf = make_zip(
+            dir,
+            "spf.zip",
+            &[
+                ("ForeverCore/ForeverCore.toc", toc),
+                ("ShortestPathForever/ShortestPathForever.toc", toc),
+            ],
+        );
+        (
+            skillup("skillup1.zip", "1.9.4"),
+            spf,
+            skillup("skillup2.zip", "1.9.5"),
+        )
+    }
+
+    #[test]
+    fn a_shared_folder_does_not_hand_one_release_to_another() {
+        let tmp = tempfile::tempdir().unwrap();
+        let addons = tmp.path().join("AddOns");
+        std::fs::create_dir(&addons).unwrap();
+        let (skillup1, spf, skillup2) = shared_core_zips(tmp.path());
+        install(&addons, &skillup1, &req("SkillUpForever", "v1.9.4-forever")).unwrap();
+
+        // Shortest Path Forever gets its own record; SkillUp keeps its folder.
+        let o = install(&addons, &spf, &req("ShortestPathForever", "v1.35.1-forever")).unwrap();
+        assert_eq!(o.replaced, vec!["ForeverCore"]);
+        assert!(addons.join("SkillUpForever").is_dir());
+        let log = Log::load(&addons).unwrap();
+        assert_eq!(
+            log.installs["ShortestPathForever"].current.version,
+            "v1.35.1-forever"
+        );
+        assert_eq!(
+            log.installs["ShortestPathForever"].current.folders,
+            vec!["ForeverCore", "ShortestPathForever"]
+        );
+        assert_eq!(
+            log.installs["SkillUpForever"].current.folders,
+            vec!["SkillUpForever"]
+        );
+
+        // Updating SkillUp leaves Shortest Path Forever in place.
+        let o = install(&addons, &skillup2, &req("SkillUpForever", "v1.9.5-forever")).unwrap();
+        assert!(!o.replaced.contains(&"ShortestPathForever".to_string()));
+        assert!(addons.join("ShortestPathForever").is_dir());
+        assert!(read(&addons.join("SkillUpForever/SkillUpForever.toc")).contains("1.9.5"));
+        let log = Log::load(&addons).unwrap();
+        assert_eq!(log.installs["SkillUpForever"].current.version, "v1.9.5-forever");
+        assert_eq!(
+            log.installs["ShortestPathForever"].current.folders,
+            vec!["ShortestPathForever"]
+        );
+        assert!(!addons
+            .join(BACKUP_DIR)
+            .join("SkillUpForever@v1.35.1-forever")
+            .exists());
+    }
+
+    #[test]
+    fn a_record_left_by_the_shared_folder_bug_is_not_used_to_evict() {
+        // What the bug wrote: Shortest Path Forever's release under SkillUp's key.
+        let tmp = tempfile::tempdir().unwrap();
+        let addons = tmp.path().join("AddOns");
+        std::fs::create_dir(&addons).unwrap();
+        let (_, spf, skillup2) = shared_core_zips(tmp.path());
+        install(&addons, &spf, &req("ShortestPathForever", "v1.35.1-forever")).unwrap();
+        let mut log = Log::load(&addons).unwrap();
+        let record = log.installs.remove("ShortestPathForever").unwrap();
+        log.installs.insert("SkillUpForever".into(), record);
+        log.save(&addons).unwrap();
+
+        install(&addons, &skillup2, &req("SkillUpForever", "v1.9.5-forever")).unwrap();
+        assert!(addons.join("ShortestPathForever").is_dir());
+        assert!(addons.join("SkillUpForever").is_dir());
     }
 
     #[test]
