@@ -24,30 +24,24 @@ Prefer not to run a downloaded program? The same build takes three commands
 from the source, on either system: see
 [Building it yourself](https://github.com/giacomomicoli/tocsin#building-it-yourself).
 
-### What's new in 0.4.3
+### What's new in 0.4.4
 
-Fixes for addons that Tocsin placed in the wrong family or didn't see at all.
+A fix for an install that could take away another addon.
 
-- **An addon is no longer taken for one its readme mentions.** When an
-  addon's `.toc` doesn't say where it is published, Tocsin looks for a
-  GitHub link in its changelog or readme. It used to take the first one,
-  even a link to another project the readme only cites: the addon was then
-  checked against that project's releases, offered as an update to the
-  other project's version, and listed in its family. Now the link counts
-  only when the repository is named after the addon.
-  ([#53](https://github.com/giacomomicoli/tocsin/pull/53))
-- **QuestieDB is seen again.** Its "baked" build ships a `.toc` of 15 MB,
-  far past the size Tocsin reads, so it looked uninstalled, the addons
-  that need it showed it as missing, and *Install* fetched it from the
-  wrong place and stopped. Tocsin now reads the beginning of such a file,
-  where the addon describes itself, still within the same limit.
-  ([#53](https://github.com/giacomomicoli/tocsin/pull/53))
-- **A shared library stays its own addon.** An addon that requires a
-  library by another author (QuestieDB, used by Questie and by others) no
-  longer takes it into its family, where removing or disabling the addon
-  would have removed or disabled the library too. Plugins named after the
-  addon they extend (`HandyNotes_…`) are still grouped with it.
-  ([#53](https://github.com/giacomomicoli/tocsin/pull/53))
+- **Installing an addon no longer removes another one that ships the same
+  folder.** When two addons both include a library folder (SkillUp Forever
+  and Shortest Path Forever both shipped `ForeverCore`), installing one could
+  be taken for an update of the other: the other addon was moved to the
+  backup, and a later update deleted that backup. Tocsin now goes by each
+  addon's own folder, a shared folder simply goes with the addon installed
+  last, and nothing outside the addon being installed is touched. An addon
+  lost this way is not brought back: install it again from *Get addons*.
+  ([#56](https://github.com/giacomomicoli/tocsin/issues/56))
+
+Also in the 0.4 line: 0.4.3 fixed addons placed in the wrong family or not
+seen at all (a GitHub link taken from another project's readme, QuestieDB's
+15 MB `.toc`, a shared library pulled into an addon's family). See the
+[0.4.3 notes](https://github.com/giacomomicoli/tocsin/releases/tag/v0.4.3).
 
 New in 0.4.0, for those coming from 0.3: Tocsin runs on Linux, with a
 `.tar.gz` next to the Windows zip. See the
