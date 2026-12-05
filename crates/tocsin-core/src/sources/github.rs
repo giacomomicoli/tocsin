@@ -271,6 +271,30 @@ pub async fn latest(
     Ok(release_of(chosen, hint, manifest.as_ref()))
 }
 
+/// The version of the newest stable release of `owner/repo` whose tag is a
+/// plain version (`v1.2.3`, `1.2.3`): drafts, pre-releases and other tag
+/// families are left out. Asked fresh every time, never from the per-run
+/// cache, since it answers a button the user pressed. Nothing else of the
+/// answer is kept: no URL, no asset, no release notes.
+pub async fn newest_version(
+    http: &Http,
+    creds: &Credentials,
+    owner: &str,
+    repo: &str,
+) -> Result<Version, SourceError> {
+    if !valid_segment(owner) || !valid_segment(repo) {
+        return Err(SourceError::NoRelease);
+    }
+    let url = format!("https://api.github.com/repos/{owner}/{repo}/releases?per_page=30");
+    let releases: Vec<GhRelease> = get(http, creds, &url, Cache::Never).await?;
+    newest_plain(releases).ok_or(SourceError::NoRelease)
+}
+
+/// The newest stable release of the plain-version family (see [`newest_version`]).
+fn newest_plain(releases: Vec<GhRelease>) -> Option<Version> {
+    pick(releases, Some("v"), Hint::default()).map(|c| c.version)
+}
+
 /// The release [`pick`] settled on, with the version its tag carries.
 struct Chosen {
     release: GhRelease,
@@ -738,6 +762,44 @@ mod tests {
         assert_eq!(split_tag("dv12.0.13"), Some(("d", "12.0.13")));
         assert_eq!(split_tag("data-v1.2"), Some(("data", "1.2")));
         assert_eq!(split_tag("nightly"), None);
+    }
+
+    /// Shaped like `GET /repos/giacomomicoli/tocsin/releases`, trimmed: a
+    /// draft and a release candidate above the newest stable release, and
+    /// a stray tag family that is not a version of the app.
+    const TOCSIN_RELEASES: &str = r#"[
+        {"tag_name":"v0.5.0","html_url":"https://github.com/giacomomicoli/tocsin/releases/tag/v0.5.0",
+         "draft":true,"prerelease":false,"published_at":null,"assets":[]},
+        {"tag_name":"v0.5.0-rc1","html_url":"https://github.com/giacomomicoli/tocsin/releases/tag/v0.5.0-rc1",
+         "draft":false,"prerelease":true,"published_at":"2026-12-03T10:00:00Z","assets":[]},
+        {"tag_name":"icons-2026.12","html_url":"https://github.com/giacomomicoli/tocsin/releases/tag/icons-2026.12",
+         "draft":false,"prerelease":false,"published_at":"2026-12-02T10:00:00Z","assets":[]},
+        {"tag_name":"v0.4.4","html_url":"https://github.com/giacomomicoli/tocsin/releases/tag/v0.4.4",
+         "draft":false,"prerelease":false,"published_at":"2026-12-01T18:00:00Z",
+         "assets":[{"name":"tocsin-0.4.4-windows-x64.zip","size":7340032,
+           "browser_download_url":"https://github.com/giacomomicoli/tocsin/releases/download/v0.4.4/tocsin-0.4.4-windows-x64.zip"},
+          {"name":"SHA256SUMS.txt","size":180,
+           "browser_download_url":"https://github.com/giacomomicoli/tocsin/releases/download/v0.4.4/SHA256SUMS.txt"}]},
+        {"tag_name":"v0.4.3","html_url":"https://github.com/giacomomicoli/tocsin/releases/tag/v0.4.3",
+         "draft":false,"prerelease":false,"published_at":"2026-11-20T18:00:00Z","assets":[]}
+    ]"#;
+
+    #[test]
+    fn the_newest_plain_stable_release_is_the_app_version() {
+        let releases: Vec<GhRelease> = serde_json::from_str(TOCSIN_RELEASES).unwrap();
+        let newest = newest_plain(releases).unwrap();
+        assert_eq!(newest.as_str(), "0.4.4");
+        // What the Settings button then tells the user.
+        use crate::app_release::{decide, Verdict};
+        assert_eq!(decide(newest.as_str(), "0.4.3"), Verdict::Newer("0.4.4".into()));
+        assert_eq!(decide(newest.as_str(), "0.4.4"), Verdict::Same);
+        assert_eq!(decide(newest.as_str(), "0.5.0"), Verdict::Older("0.4.4".into()));
+        assert_eq!(newest_plain(Vec::new()), None);
+        let only_drafts: Vec<GhRelease> = serde_json::from_str(
+            r#"[{"tag_name":"v9.0.0","html_url":"https://github.com/x/y","draft":true}]"#,
+        )
+        .unwrap();
+        assert_eq!(newest_plain(only_drafts), None);
     }
 
     fn rel(tag: &str, assets: &[&str]) -> GhRelease {
