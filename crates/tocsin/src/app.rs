@@ -427,6 +427,9 @@ pub struct App {
     check: Option<CheckRun>,
     filter: Filter,
     search: String,
+    /// Family heads, by folder, whose members the library hides. Kept for
+    /// the session, across rescans and installations.
+    collapsed: BTreeSet<String>,
     busy: bool,
     notice: Option<(bool, String)>, // (is_error, text)
     form: SettingsForm,
@@ -565,6 +568,8 @@ pub enum Message {
     Tick,
     FilterChanged(Filter),
     SearchChanged(String),
+    /// Show or hide the members of the family headed by this folder.
+    ToggleFamily(String),
     OpenUrl(String),
     DismissNotice,
     SelectFolder(usize),
@@ -658,6 +663,7 @@ impl App {
             check: None,
             filter: Filter::All,
             search: String::new(),
+            collapsed: BTreeSet::new(),
             busy: false,
             notice: None,
             form: SettingsForm::default(),
@@ -921,6 +927,12 @@ impl App {
             }
             Message::SearchChanged(s) => {
                 self.search = s;
+                Task::none()
+            }
+            Message::ToggleFamily(head) => {
+                if !self.collapsed.remove(&head) {
+                    self.collapsed.insert(head);
+                }
                 Task::none()
             }
             Message::Update(folder) => {

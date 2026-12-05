@@ -55,7 +55,11 @@ Tocsin knows. If it doesn't, you can point Tocsin at one yourself (see
 Addons that come in several folders, like *Deadly Boss Mods* and its modules,
 are shown together as one entry so the list stays short. A module that
 doesn't say its own version (the plugins of *Details!*) shows the version
-and the status of the addon it ships with.
+and the status of the addon it ships with. The arrow before such an entry
+folds its modules away; a folded entry still says, under its name, if one
+of them has an update, needs attention or is missing a dependency. A search
+or the *Updates* / *Needs attention* filters show the matching modules
+anyway.
 
 Tocsin only ever touches your addon folders. Your settings, keybinds and
 profiles (the `WTF` folder) are never modified.

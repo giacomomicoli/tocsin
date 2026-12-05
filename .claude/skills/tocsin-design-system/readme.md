@@ -32,7 +32,7 @@ Copy comes straight from the codebase; keep its voice.
 - **Spacing.** Pixel steps 2–24; compact. Content padding 20, page gap 14, row gap 8, row padding 12/14 (child 10/14, indent 24), gilded frame 3 + 16/18. The full list is `tokens/spacing.css` = `theme::space`.
 - **Backgrounds.** Vertical linear gradient on the app (void → deeper void; parchment → sand). No imagery, no textures, no patterns — iced would need image widgets and we have no licensed art.
 - **Frames.** The gilded frame: outer 1px gold-600, r4, gradient fill, drop shadow; 3px inset; inner 1px gold hairline at 16%, r2. In the app it holds the Settings sections only (Game Folders, API Keys, Theme). A 1px horizontal gold gradient rule divides sections (under every page head, in the sidebar).
-- **Rows / cards.** Flat `--surface-row`, 1px `--border-row`, r2. Children: `--surface-child`, indented with `└`. Missing dependency and wrapped folder (addons one level too deep, head-level): transparent with red-tinted border. Disabled/removed: 40% fill, `--text-3`.
+- **Rows / cards.** Flat `--surface-row`, 1px `--border-row`, r2. Children: `--surface-child`, indented with `└`; a head with members starts with the disclosure `▾` / `▸` (20px square, `--w-disclosure`) that hides them, other heads keep its place empty. Missing dependency and wrapped folder (addons one level too deep, head-level): transparent with red-tinted border. Disabled/removed: 40% fill, `--text-3`.
 - **Corners.** Near-square: 2 (badge, row), 3 (button, input), 4 (frame). No pills.
 - **Shadows.** One per container. Frame drop shadow; gold glow on focus/selected; no inner shadows.
 - **Hover.** Ghost buttons get a 8% gold wash; primary brightens to crimson-400; rows switch border to `--border-row-hover` (gold-700). **Press:** primary gradient inverts. No scale/shrink.
@@ -51,7 +51,7 @@ Copy comes straight from the codebase; keep its voice.
   - Settings body: gilded-frame sections (Game Folders, API Keys; section title Cinzel 16), Save bottom-right. Settings is the only page that uses frames in the content column.
 
 ## ICONOGRAPHY
-The app uses **no icon set**. Every action is a text button, and the only glyphs are unicode: `└` (family member), `×` (dismiss), `…` (progress), `?` (the HelpTip toggle, in Cinzel). The system keeps it that way; `◆` is allowed as an ornament/loader glyph. If icons are ever needed, the candidate is **Lucide** (it ships a TTF icon font usable from iced via `Font::with_name`); nothing uses it today, and adding it means extending the system first. No emoji. Never bundle Blizzard art, the WoW logo or game icons: nothing of theirs is in the repository, the program or a mock. The one exception is shown, not shipped: an installation's slot in the sidebar holds the icon of that game's own executable, read at runtime from the folder the user added (`tocsin_core::game_icon`), so each client is told apart by the icon the user already has. Nowhere else.
+The app uses **no icon set**. Every action is a text button, and the only glyphs are unicode: `└` (family member), `▾` / `▸` (a family head's disclosure: members shown / hidden), `×` (dismiss), `…` (progress), `?` (the HelpTip toggle, in Cinzel). The system keeps it that way; `◆` is allowed as an ornament/loader glyph. If icons are ever needed, the candidate is **Lucide** (it ships a TTF icon font usable from iced via `Font::with_name`); nothing uses it today, and adding it means extending the system first. No emoji. Never bundle Blizzard art, the WoW logo or game icons: nothing of theirs is in the repository, the program or a mock. The one exception is shown, not shipped: an installation's slot in the sidebar holds the icon of that game's own executable, read at runtime from the folder the user added (`tocsin_core::game_icon`), so each client is told apart by the icon the user already has. Nowhere else.
 
 ## Logo
 The project's own artwork (`assets/logo/`, transparent PNGs, trimmed):
@@ -75,7 +75,7 @@ Cinzel, Alegreya Sans and JetBrains Mono are loaded from Google Fonts in the HTM
   - `display/Badge` — status badge; `display/Frame` + `GoldRule`
   - `forms/SearchInput`
   - `feedback/Notice` + `ConfirmBanner` + `Progress` (a download's bar beside the footer notice) + `Loader` (searches, the first scan, and before the footer notice while busy); `feedback/HelpTip`: a "?" that opens or closes the explanation of a badge; `feedback/HoverTip`: the whole of a mono value cut to fit its column, on hover
-  - `library/AddonRow` — head, child, missing, removed, wrapped
+  - `library/AddonRow` — head, child, missing, removed, wrapped; the head's disclosure `▾` / `▸` (`widgets::disclosure`, `theme::disclosure`) and a shut head's line (`family::Hidden`)
   - `library/AddonPage` — the addon page: head, source chips, gallery (`theme::thumb`), description blocks (`theme::sunken` for code, pictures shown as links and a loading picture's place, `space::PICTURE_H`), and its entry point NameLink (`theme::name_link`)
 - `ui_kits/tocsin-desktop/` — the visual reference: all three pages in the two-column shell (`Library.dc.html`, tweak `startScreen` and `theme`)
 - `rust/theme.rs` — the tokens and styles as iced 0.14 code, the earlier version (the crate's `theme.rs` has moved on; see `rust/INTEGRATION.md` §9)

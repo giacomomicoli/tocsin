@@ -5,11 +5,33 @@ use iced::widget::{button, column, container, row, text, text_input, Column};
 use iced::{Alignment, Element, Fill, Length, Padding, Theme};
 
 use tocsin_core::addon::Compat;
+use tocsin_core::family::Hidden;
 use tocsin_core::{detect, InstalledAddon, SourceRef, UpdateStatus};
 
 use super::widgets::{self, badge, icon_slot, monogram};
 use super::{App, Counts, Filter, Message, Screen, LIBRARY_LIST};
 use crate::theme::{self, size, space, Tone};
+
+/// Where an addon row sits in its family.
+#[derive(Debug, Clone, Copy)]
+enum Place {
+    Head(Fold),
+    Child,
+}
+
+/// A family head's disclosure.
+#[derive(Debug, Clone, Copy)]
+enum Fold {
+    /// A family of one: nothing to show or hide.
+    Alone,
+    /// Members shown; "▾" hides them.
+    Open,
+    /// Members hidden; "▸" shows them, and a line says what they hold.
+    Shut(Hidden),
+    /// A search or a filter shows the members that match whatever the
+    /// user chose, so the control rests.
+    Forced,
+}
 
 impl App {
     /// Head ("Installed Addons", client and path, Remove folder / Rescan /
@@ -171,6 +193,8 @@ impl App {
                 .into();
         }
         let needle = self.search.trim().to_lowercase();
+        // Looking for something shows it, even inside a collapsed family.
+        let forced = self.filter != Filter::All || !needle.is_empty();
         let mut col = Column::new().spacing(space::ROW_GAP);
         // First: the game loads none of what they hold. Shown under every
         // filter but a search that matches neither them nor their addons.
@@ -194,9 +218,22 @@ impl App {
             if !self.passes(fam.head, head, &needle) && members.is_empty() {
                 continue;
             }
-            col = col.push(self.addon_row(head, false));
+            let fold = if fam.members.is_empty() {
+                Fold::Alone
+            } else if forced {
+                Fold::Forced
+            } else if self.collapsed.contains(&head.folder) {
+                Fold::Shut(Hidden::of(fam, &self.addons, &self.statuses, &self.missing))
+            } else {
+                Fold::Open
+            };
+            col = col.push(self.addon_row(head, Place::Head(fold)));
+            // Shut: its members and the missing rows under it, all hidden.
+            if matches!(fold, Fold::Shut(_)) {
+                continue;
+            }
             for &i in &members {
-                col = col.push(self.addon_row(&self.addons[i], true));
+                col = col.push(self.addon_row(&self.addons[i], Place::Child));
             }
             // Ghost rows for hard dependencies that are not installed.
             for idx in std::iter::once(fam.head).chain(members.iter().copied()) {
@@ -275,6 +312,8 @@ impl App {
         let moving = self.installing.as_deref() == Some(w.folder.as_str());
         container(
             row![
+                // Head level: its name lines up with the heads'.
+                widgets::disclosure_slot(),
                 icon_slot(monogram(&w.folder), false, true, None),
                 name_col.width(Fill),
                 container(badge("Not loaded", Tone::Error))
@@ -333,7 +372,8 @@ impl App {
             .into()
     }
 
-    fn addon_row<'a>(&'a self, a: &'a InstalledAddon, child: bool) -> Element<'a, Message> {
+    fn addon_row<'a>(&'a self, a: &'a InstalledAddon, place: Place) -> Element<'a, Message> {
+        let child = matches!(place, Place::Child);
         let status = self.statuses.get(&a.folder);
 
         let installed = a
@@ -468,6 +508,13 @@ impl App {
         if let Some((d, tone)) = detail {
             name_col = name_col.push(text(d).size(size::META).style(theme::tone(tone)));
         }
+        if let Place::Head(Fold::Shut(hidden)) = place {
+            name_col = name_col.push(
+                text(hidden.describe())
+                    .size(size::META)
+                    .style(theme::tone(hidden_tone(&hidden))),
+            );
+        }
         for issue in &a.issues {
             let style: fn(&Theme) -> text::Style = if issue.is_blocking() {
                 |t| theme::tone(Tone::Error)(t)
@@ -515,9 +562,17 @@ impl App {
         }
 
         let mut r = row![].spacing(14).align_y(Alignment::Center);
-        if child {
-            r = r.push(text("└").size(size::CHILD).style(theme::faint));
-        }
+        r = match place {
+            Place::Child => r.push(text("└").size(size::CHILD).style(theme::faint)),
+            Place::Head(Fold::Alone) => r.push(widgets::disclosure_slot()),
+            Place::Head(Fold::Open) => {
+                r.push(widgets::disclosure(true).on_press(Message::ToggleFamily(a.folder.clone())))
+            }
+            Place::Head(Fold::Shut(_)) => {
+                r.push(widgets::disclosure(false).on_press(Message::ToggleFamily(a.folder.clone())))
+            }
+            Place::Head(Fold::Forced) => r.push(widgets::disclosure(true)),
+        };
         // Icon and name open the addon's page, when a site has one.
         let has_page = a.sources.iter().any(tocsin_core::page::has_page);
         let named = button(
@@ -567,5 +622,17 @@ impl App {
         } else {
             inner.into()
         }
+    }
+}
+
+/// The tone of a collapsed head's line: what is most pressing among what
+/// it hides, as the badges would show it.
+fn hidden_tone(h: &Hidden) -> Tone {
+    if h.missing > 0 {
+        Tone::Error
+    } else if h.is_notable() {
+        Tone::Update
+    } else {
+        Tone::Muted
     }
 }

@@ -20,3 +20,14 @@ Columns: name (fill) · versions 120px right-aligned mono, cut with `…` to fit
 A **wrapped** row is a folder in AddOns that holds addon folders one level too deep (a zip unpacked with Windows' "Extract all"): the missing row's look (transparent, red-tinted border, dimmed 32px icon slot) at head level, no versions column, the meta line in the error tone, the inner folders in a muted line, badge **Not loaded** (`Tone::Error`), one primary **Move up**. Wrapped rows come first in the list, under every filter but Updates. When the move would replace folders already there, Move up raises the ConfirmBanner ("Replace N folders?") instead of acting.
 
 A disabled head adds a danger **Delete** after Remove (Open · Enable · Remove · Delete); a removed row shows ghost **Restore** then danger **Delete**. Delete never acts at once: it raises the ConfirmBanner (`feedback/Notice`) above the list.
+
+**Disclosure.** A head with members starts with a "▾" (`widgets::disclosure(true)`, style `theme::disclosure`): a 20px square (`space::DISCLOSURE_W`, `--w-disclosure`), the glyph at 12px in `--text-2`, gold on the ghost wash under the cursor. Pressing it hides the members and the missing rows under the head and turns it into "▸". A head with no members keeps the place empty (`widgets::disclosure_slot`) so every name starts at the same x, and so does a wrapped row; members, missing rows and removed rows have none.
+
+```jsx
+<AddonRow fold="shut" name="Deadly Boss Mods" meta="DBM-Core · CurseForge" installed="12.0.28" latest="12.0.30"
+  status="ok" statusLabel="Up to date"
+  notes={[{ text: "3 modules hidden · 1 update available · 1 missing dependency", tone: "error" }]}
+  actions={<Button>Open</Button>} />
+```
+
+A shut head adds one line under its name that says what it hides (`family::Hidden::describe`): "N modules hidden", then the updates of their own (not the head's zip), the members that need attention and the missing dependencies, each only when there is one. Tone: error when a dependency is missing, update when anything else asks for the user, muted otherwise. While a search is typed or a filter other than All is on, the members that match show anyway and the "▾" rests faded (disabled). Open is the default; the choice lasts the session.
