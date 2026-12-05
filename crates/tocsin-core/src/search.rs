@@ -14,6 +14,9 @@ use crate::http::Http;
 use crate::sources::wowinterface::{self, Catalog};
 use crate::sources::{curseforge, github, tukui, Credentials, SourceError, SourceRef};
 
+mod view;
+pub use view::{downloads_of, has_downloads, has_stars, sites_in, stars_of, SearchView, Site, Sort};
+
 /// Most results asked of each provider. Twenty per provider is two screens of
 /// results and keeps every answer far below the body cap.
 pub const PER_PROVIDER: usize = 20;

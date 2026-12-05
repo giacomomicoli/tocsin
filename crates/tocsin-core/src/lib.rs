@@ -9,6 +9,7 @@
 #![warn(missing_docs, clippy::all)]
 
 pub mod addon;
+pub mod app_release;
 pub mod archive;
 pub mod checker;
 pub mod client;

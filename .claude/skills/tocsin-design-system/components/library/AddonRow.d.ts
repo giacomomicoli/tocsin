@@ -21,5 +21,8 @@ export interface AddonRowProps {
   statusLabel?: string;
   /** Buttons, in order: Open, Update, Rollback, Disable/Enable, Remove. */
   actions?: React.ReactNode;
+  /** Head rows only: "open" ▾ / "shut" ▸ (members hidden; say what they hold in `notes`), "forced" (a search or filter shows them: faded, inert), "alone" (no members: an empty 20px place). */
+  fold?: "alone" | "open" | "shut" | "forced";
+  onFold?: () => void;
 }
 export function AddonRow(props: AddonRowProps): JSX.Element;

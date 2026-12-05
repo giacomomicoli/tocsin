@@ -59,10 +59,14 @@ impl App {
         };
         let creds = self.creds.as_deref().cloned().unwrap_or_default();
         let sources = page::page_sources(f.hits.iter().map(|h| &h.source), &creds);
+        // Filtered to GitHub, the page opens on GitHub: its Install is
+        // the one the user narrowed the list for.
+        let shown = self.discover.view.preferred(&sources);
         let view = AddonView {
             name: f.primary().name.clone(),
             icon: f.icon().map(str::to_string),
             found: Some((seq, index)),
+            shown,
             ..AddonView::new(Screen::Discover, sources)
         };
         self.open_view(view)

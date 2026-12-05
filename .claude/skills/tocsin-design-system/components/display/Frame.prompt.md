@@ -1,4 +1,4 @@
-Gilded frame for a section that needs its own surface. In the app it holds the Settings sections (Game Folders, API Keys, Move addons, Theme); GoldRule divides sections inside it.
+Gilded frame for a section that needs its own surface. In the app it holds the Settings sections (Game Folders, API Keys, Move addons, Theme, Tocsin); GoldRule divides sections inside it.
 
 ```jsx
 <Frame>

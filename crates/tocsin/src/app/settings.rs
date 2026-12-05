@@ -1,9 +1,10 @@
-//! The settings page: game folders, API keys and the theme, each in a
-//! gilded frame.
+//! The settings page: game folders, API keys, the theme and Tocsin's own
+//! version, each in a gilded frame.
 
 use iced::widget::{column, container, row, space, text, text_input};
-use iced::{Alignment, Element, Fill, Length, Theme};
+use iced::{Alignment, Element, Fill, Length, Task, Theme};
 
+use tocsin_core::app_release::{self, Verdict};
 use tocsin_core::detect;
 use tocsin_core::secrets::{KeyStatus, Secret};
 
@@ -23,6 +24,7 @@ impl App {
             frame(self.keys_section()),
             frame(self.move_section()),
             frame(self.theme_section()),
+            frame(self.version_section()),
             row![
                 space::horizontal(),
                 widgets::primary(if self.busy { "Saving…" } else { "Save" }, size::CONTROL, [9, 18])
@@ -163,6 +165,140 @@ impl App {
         ]
         .spacing(10)
         .into()
+    }
+}
+
+/// The version of this program, as Cargo knows it.
+const RUNNING: &str = env!("CARGO_PKG_VERSION");
+
+/// Where the "Check for Tocsin updates" button stands. Manual only: no
+/// check at start-up, none on a timer (see [`app_release`]).
+#[derive(Debug, Clone, Default)]
+pub(super) enum AppRelease {
+    #[default]
+    Unchecked,
+    Checking,
+    Checked(Verdict),
+    Failed,
+}
+
+/// Messages of the version section.
+#[derive(Debug, Clone)]
+pub(crate) enum AppReleaseMsg {
+    /// The user pressed "Check for Tocsin updates".
+    Check,
+    /// GitHub answered, or did not.
+    Checked(Result<Verdict, String>),
+}
+
+impl App {
+    /// The check's state changes; `App::update` hands its messages here.
+    pub(super) fn update_app_release(&mut self, msg: AppReleaseMsg) -> Task<Message> {
+        match msg {
+            AppReleaseMsg::Check => {
+                if matches!(self.app_release, AppRelease::Checking) {
+                    return Task::none();
+                }
+                self.app_release = AppRelease::Checking;
+                let http = self.http.clone();
+                // A token only raises GitHub's rate limit: before the keys
+                // are read the check goes out without one.
+                let creds = self.creds.clone().unwrap_or_default();
+                Task::perform(
+                    async move {
+                        app_release::check(&http, &creds, RUNNING)
+                            .await
+                            .map_err(|e| e.to_string())
+                    },
+                    |r| Message::AppRelease(AppReleaseMsg::Checked(r)),
+                )
+            }
+            AppReleaseMsg::Checked(result) => {
+                self.notice = Some(match &result {
+                    Ok(verdict) => (false, verdict_notice(verdict)),
+                    Err(e) => {
+                        tracing::warn!("Tocsin release check failed: {e}");
+                        (
+                            true,
+                            "Could not ask GitHub for the newest Tocsin. Try again later.".into(),
+                        )
+                    }
+                });
+                self.app_release = match result {
+                    Ok(verdict) => AppRelease::Checked(verdict),
+                    Err(_) => AppRelease::Failed,
+                };
+                Task::none()
+            }
+        }
+    }
+
+    /// The running version, the check button and, when a newer release is
+    /// out, Open to its page on GitHub (a link built by the core, never one
+    /// from the answer).
+    fn version_section(&self) -> Element<'_, Message> {
+        let checking = matches!(self.app_release, AppRelease::Checking);
+        let status = match &self.app_release {
+            AppRelease::Checked(verdict) => format!("· {}", verdict_short(verdict)),
+            AppRelease::Failed => "· GitHub did not answer".into(),
+            _ => String::new(),
+        };
+        let open = match &self.app_release {
+            AppRelease::Checked(Verdict::Newer(v)) => Some(
+                widgets::ghost("Open", size::META, theme::space::BTN_SM)
+                    .on_press(Message::OpenUrl(app_release::release_page(v))),
+            ),
+            _ => None,
+        };
+        let label = if checking {
+            "Checking…"
+        } else {
+            "Check for Tocsin updates"
+        };
+        column![
+            section_title("Tocsin"),
+            description(
+                "Asks GitHub for the newest release when you press the button, never on its own. \
+                 Downloading it and replacing the program stay with you."
+            ),
+            row![
+                text(format!("Tocsin {RUNNING}"))
+                    .size(size::CONTROL)
+                    .font(theme::MONO),
+                text(status).size(size::CONTROL).style(theme::muted).width(Fill),
+            ]
+            .push(open)
+            .push(
+                widgets::ghost(label, size::META, theme::space::BTN_SM)
+                    .on_press_maybe((!checking).then_some(Message::AppRelease(AppReleaseMsg::Check))),
+            )
+            .spacing(theme::space::ROW_GAP)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(theme::space::SECTION_GAP)
+        .into()
+    }
+}
+
+/// The footer notice for a finished check.
+fn verdict_notice(verdict: &Verdict) -> String {
+    match verdict {
+        Verdict::Newer(v) => {
+            format!("Tocsin {v} is out · you run {RUNNING}. Open its page in Settings to get it.")
+        }
+        Verdict::Same => format!("Tocsin {RUNNING} is the newest release."),
+        Verdict::Older(v) => format!("Tocsin {RUNNING} is newer than the latest release, {v}."),
+        Verdict::Unparsable => "GitHub's newest Tocsin release has a version Tocsin cannot read.".into(),
+    }
+}
+
+/// The same, after the running version in the section.
+fn verdict_short(verdict: &Verdict) -> String {
+    match verdict {
+        Verdict::Newer(v) => format!("{v} is out"),
+        Verdict::Same => "newest release".into(),
+        Verdict::Older(v) => format!("newer than the latest release, {v}"),
+        Verdict::Unparsable => "newest release unreadable".into(),
     }
 }
 

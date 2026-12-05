@@ -199,6 +199,18 @@ input::placeholder{color:var(--text-3)}
               <button onClick="{{ c.go }}" style="padding:6px 12px;font-size:13px;line-height:1.3;border:1px solid {{ c.border }};border-radius:3px;background:{{ c.bg }};color:{{ c.fg }};font-family:{{ c.font }};font-weight:600;cursor:pointer;white-space:nowrap;flex:none">{{ c.label }}</button>
             </sc-for>
           </div>
+          <sc-if value="{{ dHasBar }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--gap-row) var(--gap-group)">
+              <sc-for list="{{ dGroups }}" as="gr" hint-placeholder-count="2">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span style="font-size:12px;color:var(--text-2);white-space:nowrap">{{ gr.label }}</span>
+                  <sc-for list="{{ gr.chips }}" as="c" hint-placeholder-count="3">
+                    <button onClick="{{ c.go }}" style="padding:6px 12px;font-size:13px;line-height:1.3;border:1px solid {{ c.border }};border-radius:3px;background:{{ c.bg }};color:{{ c.fg }};font-family:{{ c.font }};font-weight:600;cursor:pointer;white-space:nowrap;flex:none">{{ c.label }}</button>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
           <div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--border-control) transparent">
             <sc-for list="{{ results }}" as="f" hint-placeholder-count="3">
               <div style="flex:none;display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:2px;border:1px solid var(--border-row);background:var(--surface-row)" style-hover="border-color:var(--border-row-hover)">
@@ -381,6 +393,11 @@ const RESULTS = [
   { folder: 'WeakAuras', name: 'WeakAuras', authors: ['Stanzilla', 'emptyrivers'], summary: 'Powerful framework to display highly customizable graphics on screen.',
     hits: [{ src: 'GitHub', facts: '★ 1.4k · 2026' }, { src: 'CurseForge', facts: '305.7M downloads · 2026' }] },
 ];
+// "412.6M downloads · 2026" → 412600000, "★ 1.1k · 2026" → 1100.
+const num = (facts) => {
+  const m = /([\d.]+)([kM]?)/.exec(facts);
+  return m ? parseFloat(m[1]) * ({ k: 1e3, M: 1e6 }[m[2]] || 1) : -1;
+};
 const findResults = (q) => {
   const n = q.trim().toLowerCase();
   if (!n) return RESULTS;
@@ -396,7 +413,7 @@ class Component extends DCLogic {
         fams: clone(CLASSIC), removed: [] },
     ],
     active: 0, filter: 'all', search: '', screen: this.props.startScreen ?? 'library', busy: false, installing: null,
-    catalog: 'idle', dQuery: 'boss', dSearched: 'boss', dSearching: false, dInstalling: null, dTip: null, dStrict: false, confirm: null, delConfirm: null, tick: 0,
+    catalog: 'idle', dQuery: 'boss', dSearched: 'boss', dSearching: false, dInstalling: null, dTip: null, dStrict: false, dSort: 'relevance', dSites: [], confirm: null, delConfirm: null, tick: 0,
     keys: { curseforge: 'notset', github: 'notset' }, form: { curseforge: '', github: '' }, saving: false,
     notice: { err: false, text: 'Checked 14 addons · 2 updates · 4 need attention.' },
   };
@@ -412,7 +429,8 @@ class Component extends DCLogic {
   }
   search() {
     const q = this.state.dQuery;
-    this.setState({ dSearching: true, dTip: null, confirm: null }); this.startTick();
+    // A new search starts from the search order and every site (SearchView::default).
+    this.setState({ dSearching: true, dTip: null, confirm: null, dSort: 'relevance', dSites: [] }); this.startTick();
     setTimeout(() => this.setState({ dSearching: false, dSearched: q }, () => this.stopTick()), 900);
   }
   isInstalled(folder) {
@@ -619,7 +637,9 @@ class Component extends DCLogic {
     };
     const SITE_ONLY = 'The author lets CurseForge hand the files out only on its website and in its own app, so Tocsin gets no download link. Open the page, download the zip and unzip it into AddOns, or pick another site if one is listed.';
     const found = st.dSearched === null ? [] : findResults(st.dSearched).map(r => {
-      const hits = r.hits.filter(h => cfKey || h.src !== 'CurseForge');
+      const listed = r.hits.filter(h => cfKey || h.src !== 'CurseForge');
+      // Lines from the chosen sites first (SearchView::hits).
+      const hits = [...listed.filter(h => st.dSites.includes(h.src)), ...listed.filter(h => !st.dSites.includes(h.src))];
       const installed = this.isInstalled(r.folder);
       const canInstall = !installed && !st.busy && !st.confirm && !st.dInstalling && st.installs.length > 0;
       return {
@@ -644,11 +664,33 @@ class Component extends DCLogic {
         }),
         confirmed: hits.some(h => fitOf(h) !== 'unknown'),
         _n: hits.length,
+        _srcs: hits.map(h => h.src),
+        // The highest of its catalogs, never the sum (search::downloads_of / stars_of).
+        _dl: Math.max(-1, ...hits.filter(h => h.facts.includes('downloads')).map(h => num(h.facts))),
+        _stars: Math.max(-1, ...hits.filter(h => h.facts.startsWith('★')).map(h => num(h.facts))),
       };
     }).filter(r => r._n > 0);
     const confirmedN = found.filter(r => r.confirmed).length;
     // "Confirmed for …" hides what no site confirms, never what is installed.
-    const results = st.dStrict ? found.filter(r => r.confirmed || r.installed) : found;
+    const kept = st.dStrict ? found.filter(r => r.confirmed || r.installed) : found;
+    // SearchView::order: any line from a chosen site passes; a stable sort,
+    // results without the value last (-1) in search order.
+    const passed = st.dSites.length ? kept.filter(r => r._srcs.some(s => st.dSites.includes(s))) : kept;
+    const sortKey = { downloads: '_dl', stars: '_stars' }[st.dSort];
+    const results = sortKey ? [...passed].sort((a, b) => b[sortKey] - a[sortKey]) : passed;
+    const SITES = ['CurseForge', 'WoWInterface', 'Tukui', 'GitHub'];
+    const present = SITES.filter(s => found.some(r => r._srcs.includes(s)));
+    const sorts = [['relevance', 'Search order'],
+      ...(found.some(r => r._dl >= 0) ? [['downloads', 'Most downloaded']] : []),
+      ...(found.some(r => r._stars >= 0) ? [['stars', 'Most stars']] : [])];
+    const toggleSite = (s) => this.setState({ dSites: st.dSites.includes(s) ? st.dSites.filter(x => x !== s) : [...st.dSites, s] });
+    const dGroups = [
+      ...(sorts.length > 1 ? [{ label: 'Sort these results', chips: sorts.map(([k, l]) => this.chip(l, st.dSort === k, () => this.setState({ dSort: k }))) }] : []),
+      ...(present.length > 1 ? [{ label: 'Sites', chips: [this.chip('All sites', !st.dSites.length, () => this.setState({ dSites: [] })),
+        ...present.map(s => this.chip(s, st.dSites.includes(s), () => toggleSite(s)))] }] : []),
+    ];
+    const chosen = SITES.filter(s => st.dSites.includes(s));
+    const chosenNames = chosen.length > 1 ? `${chosen.slice(0, -1).join(', ')} or ${chosen[chosen.length - 1]}` : chosen.join('');
     const lit = st.tick % 3;
     const keyDefs = [
       { id: 'curseforge', label: 'CurseForge API key', help: 'console.curseforge.com' },
@@ -688,11 +730,14 @@ class Component extends DCLogic {
       cancelInstall: () => this.setState({ confirm: null, notice: { err: false, text: 'Install cancelled; the download was deleted.' } }),
       confirmInstall: () => st.confirm && this.finishInstall(st.confirm.r, st.confirm.src),
       dPlaceholder: `Search addons for ${g.label}…`,
-      dSummary: `Results for ${g.label} ${g.build} · ${confirmedN} confirmed · ${found.length - confirmedN} unverified`,
+      dSummary: `Results for ${g.label} ${g.build} · ${confirmedN} confirmed · ${found.length - confirmedN} unverified${results.length < found.length ? ` · ${results.length} shown` : ''}`,
+      dHasBar: dGroups.length > 0, dGroups,
       dChips: [this.chip(`Confirmed for ${g.label}`, st.dStrict, () => this.setState({ dStrict: true })),
                this.chip('Everything found', !st.dStrict, () => this.setState({ dStrict: false }))],
       dStrictEmpty: results.length === 0,
-      dStrictHint: `No site confirms these results for ${g.label}. Everything found shows them all.`,
+      dStrictHint: kept.length
+        ? `No result confirmed for ${g.label} comes from ${chosenNames}. All sites or Everything found shows more.`
+        : `No site confirms these results for ${g.label}. Everything found shows them all.`,
       dShowHint: !st.dSearching && found.length === 0,
       dHint: st.dSearched === null || st.dSearched === undefined
         ? "Find addons you don't have yet. An addon offered by several sites is listed once: you pick where to install it from."

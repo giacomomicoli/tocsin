@@ -1,12 +1,13 @@
 //! The "Get addons" page: search across providers, one row per addon with
 //! a line per site offering it, and the "replace these folders?" card.
 
-use iced::widget::{button, column, container, row, space, text, text_input, Column};
-use iced::{Alignment, Element, Fill, Length, Padding};
+use iced::widget::scrollable::AbsoluteOffset;
+use iced::widget::{button, column, container, operation, row, space, text, text_input, Column, Row};
+use iced::{Alignment, Element, Fill, Length, Padding, Task};
 
 use tocsin_core::addon::Compat;
 use tocsin_core::disk::human_size;
-use tocsin_core::search::{Found, Hit};
+use tocsin_core::search::{self, Found, Hit, SearchView, Site, Sort};
 use tocsin_core::secrets::Secret;
 use tocsin_core::SourceRef;
 
@@ -84,28 +85,34 @@ impl App {
             let empty = container(text(hint).size(size::CONTROL).style(theme::muted)).center(Fill);
             return page.push(empty).into();
         }
-        page = page.push(self.results_bar());
+        let results = &d.outcome.results;
         // Strict hides what no site confirms, but never an addon already
         // installed: the row still says whether that copy fits this game.
-        let shown: Vec<(usize, &Found)> = d
-            .outcome
-            .results
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| !d.strict || f.confirmed() || self.installed.contains(f))
-            .collect();
+        let keep = |f: &Found| !d.strict || f.confirmed() || self.installed.contains(f);
+        let shown = d.view.order(results, keep);
+        page = page.push(self.results_bar(shown.len()));
+        if let Some(bar) = self.filter_bar() {
+            page = page.push(bar);
+        }
         if shown.is_empty() {
-            let hint = format!(
-                "No site confirms these results for {}. Everything found shows them all.",
-                self.flavor.label()
-            );
+            let flavor = self.flavor.label();
+            // The site chips list only sites present in the results, so
+            // they alone never empty the list: with "Confirmed for" they can.
+            let hint = if results.iter().any(keep) {
+                format!(
+                    "No result confirmed for {flavor} comes from {}. All sites or Everything found shows more.",
+                    site_names(d.view.sites().iter().copied())
+                )
+            } else {
+                format!("No site confirms these results for {flavor}. Everything found shows them all.")
+            };
             let empty = container(text(hint).size(size::CONTROL).style(theme::muted)).center(Fill);
             return page.push(empty).into();
         }
         let list = shown
             .into_iter()
-            .fold(Column::new().spacing(theme::space::ROW_GAP), |col, (i, f)| {
-                col.push(self.found_row(i, f))
+            .fold(Column::new().spacing(theme::space::ROW_GAP), |col, i| {
+                col.push(self.found_row(i, &results[i]))
             });
         // Its position is kept for the addon page's Back.
         let list = widgets::scroll(list)
@@ -118,7 +125,8 @@ impl App {
     /// two chips that show only the confirmed ones or everything found.
     /// With the game's build unknown a site's listing for the flavor still
     /// confirms a result, so the line and the chips are the same.
-    fn results_bar(&self) -> Element<'_, Message> {
+    /// "· 5 shown" ends the line when the chips hide some of them.
+    fn results_bar(&self, shown: usize) -> Element<'_, Message> {
         let results = &self.discover.outcome.results;
         let confirmed = results.iter().filter(|f| f.confirmed()).count();
         let client = if self.client.is_empty() {
@@ -126,10 +134,13 @@ impl App {
         } else {
             self.client.as_str()
         };
-        let summary = format!(
+        let mut summary = format!(
             "Results for {client} · {confirmed} confirmed · {} unverified",
             results.len() - confirmed
         );
+        if shown < results.len() {
+            summary.push_str(&format!(" · {shown} shown"));
+        }
         let strict = self.discover.strict;
         row![
             text(summary).size(size::META).style(theme::muted).width(Fill),
@@ -140,6 +151,57 @@ impl App {
         .spacing(8)
         .align_y(Alignment::Center)
         .into()
+    }
+
+    /// The sort and site chips, under the results line. They arrange what
+    /// the search fetched and ask no site for more, so the sort's label says
+    /// "these results": "Most downloaded" is not the site's top list. A
+    /// group shows only when it can change something: the sorts the results
+    /// have values for, the sites they come from when there are two or more.
+    fn filter_bar(&self) -> Option<Element<'_, Message>> {
+        let results = &self.discover.outcome.results;
+        let view = &self.discover.view;
+        let mut sorts = vec![(Sort::Relevance, "Search order")];
+        if search::has_downloads(results) {
+            sorts.push((Sort::Downloads, "Most downloaded"));
+        }
+        if search::has_stars(results) {
+            sorts.push((Sort::Stars, "Most stars"));
+        }
+        let sites = search::sites_in(results);
+
+        let mut groups = Vec::with_capacity(2);
+        if sorts.len() > 1 {
+            let chips = sorts.into_iter().map(|(sort, label)| {
+                widgets::chip(label, view.sort == sort).on_press(Message::DiscoverSort(sort))
+            });
+            groups.push(chip_group("Sort these results", chips));
+        }
+        if sites.len() > 1 {
+            let all =
+                widgets::chip("All sites", view.sites().is_empty()).on_press(Message::DiscoverSite(None));
+            let each = sites.into_iter().map(|site| {
+                widgets::chip(site.label(), view.sites().contains(&site))
+                    .on_press(Message::DiscoverSite(Some(site)))
+            });
+            groups.push(chip_group("Sites", std::iter::once(all).chain(each)));
+        }
+        // Wrapped: at the narrowest window the two groups take two lines.
+        (!groups.is_empty()).then(|| {
+            Row::with_children(groups)
+                .spacing(theme::space::GROUP_GAP)
+                .wrap()
+                .vertical_spacing(theme::space::ROW_GAP)
+                .into()
+        })
+    }
+
+    /// Change the sort or the sites and show the top of the new list: the
+    /// row that was under the eye has moved, or is gone.
+    pub(super) fn arrange(&mut self, change: impl FnOnce(&mut SearchView)) -> Task<Message> {
+        change(&mut self.discover.view);
+        self.discover_offset = AbsoluteOffset::default();
+        operation::scroll_to(DISCOVER_LIST, self.discover_offset)
     }
 
     /// "This zip replaces folders you have": the names, what happens to them,
@@ -267,7 +329,8 @@ impl App {
             );
         }
         let can_install = !installed && !self.busy && !self.asking() && self.active_dir().is_some();
-        for h in &f.hits {
+        // Those from the sites chosen first: the line filtered for leads.
+        for h in self.discover.view.hits(f) {
             let open = widgets::ghost("Open", size::META, theme::space::BTN_SM).on_press_maybe(
                 h.url
                     .starts_with("https://")
@@ -387,6 +450,32 @@ fn fit_tone(c: Compat) -> Tone {
     }
 }
 
+/// A muted label, then its chips.
+fn chip_group<'a>(
+    label: &'a str,
+    chips: impl IntoIterator<Item = button::Button<'a, Message>>,
+) -> Element<'a, Message> {
+    chips
+        .into_iter()
+        .fold(
+            row![text(label).size(size::META).style(theme::muted)],
+            |r, chip| r.push(chip),
+        )
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// "GitHub", "CurseForge or GitHub", "CurseForge, Tukui or GitHub".
+fn site_names(sites: impl IntoIterator<Item = Site>) -> String {
+    let names: Vec<&str> = sites.into_iter().map(Site::label).collect();
+    match names.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
 /// A one-line hint with a button to the Settings page; `warn` tints it.
 fn hint_row<'a>(message: &'a str, warn: bool, action: &'a str) -> Element<'a, Message> {
     let style: fn(&iced::Theme) -> text::Style = if warn {
@@ -413,5 +502,19 @@ mod tests {
         assert_eq!(fit_tone(Compat::Older { built_for: 120100 }), Tone::Update);
         assert_eq!(fit_tone(Compat::Newer { built_for: 16002 }), Tone::Ahead);
         assert_eq!(fit_tone(Compat::Unknown), Tone::Manual);
+    }
+
+    #[test]
+    fn site_names_read_as_a_list() {
+        assert_eq!(site_names([Site::Github]), "GitHub");
+        assert_eq!(
+            site_names([Site::CurseForge, Site::Github]),
+            "CurseForge or GitHub"
+        );
+        assert_eq!(
+            site_names([Site::CurseForge, Site::Tukui, Site::Github]),
+            "CurseForge, Tukui or GitHub"
+        );
+        assert_eq!(site_names([]), "");
     }
 }

@@ -225,6 +225,21 @@ that way:
   `remove_dir_all` deletes a link found inside it, never what it points to.
   Nothing is written outside the dot-folders it already used, and `WTF` is
   not touched.
+- *Check for Tocsin updates* (Settings) is the one request that is not
+  about addons: a GET of `api.github.com/repos/giacomomicoli/tocsin/releases`
+  (a host already used for GitHub addons, so no new host), through
+  `http::Http`, uncached, with the GitHub token if there is one. It runs
+  only when the button is pressed: no start-up check, no timer. It tells
+  GitHub that this address runs Tocsin, and nothing about the addons. Only
+  the newest stable release's version is used, shown only if it is a plain
+  `1.2.3` (`app_release::plain_version`); the release page the user is
+  sent to is built by the app from that number
+  (`https://github.com/giacomomicoli/tocsin/releases/tag/v<version>`),
+  never taken from the answer, and goes through the same `https://` check
+  as every link. Nothing is downloaded and the program never replaces
+  itself: its releases are not signed, and the checksum sits beside the zip
+  on the same release, so an updater would trust whoever controls the
+  release.
 - Redirects are checked before they are followed: an API request stays on
   the host it was sent to, and a download may only hop between the
   providers' own hosts (GitHub → its asset CDN, say), over HTTPS, three hops

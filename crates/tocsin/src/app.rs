@@ -88,6 +88,9 @@ struct Discover {
     /// Show only results a site confirms for this game client, and those
     /// installed already; `false` shows everything found.
     strict: bool,
+    /// The sort and the sites chosen in the filter bar. Kept while an addon
+    /// page is open, like the list's scroll; reset by a new search.
+    view: search::SearchView,
     /// A downloaded result that would replace folders already on disk,
     /// waiting for the user to say "Replace" or "Cancel".
     confirm: Option<Box<PendingInstall>>,
@@ -428,6 +431,9 @@ pub struct App {
     check: Option<CheckRun>,
     filter: Filter,
     search: String,
+    /// Family heads, by folder, whose members the library hides. Kept for
+    /// the session, across rescans and installations.
+    collapsed: BTreeSet<String>,
     busy: bool,
     notice: Option<(bool, String)>, // (is_error, text)
     form: SettingsForm,
@@ -467,6 +473,8 @@ pub struct App {
     /// Where the two lists were scrolled, for the addon page's Back.
     library_offset: AbsoluteOffset,
     discover_offset: AbsoluteOffset,
+    /// The "Check for Tocsin updates" button in Settings.
+    app_release: settings::AppRelease,
     /// Settings' *Move addons*: the imported list and its installs.
     moving: moving::Moving,
 }
@@ -544,6 +552,10 @@ pub enum Message {
     /// Show only results a site confirms for this game client (`true`), or
     /// everything found.
     DiscoverStrict(bool),
+    /// Order the results fetched this way.
+    DiscoverSort(search::Sort),
+    /// Show this site's results too, or no longer (`None`: every site).
+    DiscoverSite(Option<search::Site>),
     /// The release of a fresh install is known: (name, result). Downloaded
     /// right away unless its zip is large; then the user is asked first. A
     /// failure carries the source when it has nothing to download at all.
@@ -568,6 +580,8 @@ pub enum Message {
     Tick,
     FilterChanged(Filter),
     SearchChanged(String),
+    /// Show or hide the members of the family headed by this folder.
+    ToggleFamily(String),
     OpenUrl(String),
     DismissNotice,
     SelectFolder(usize),
@@ -590,6 +604,8 @@ pub enum Message {
     SettingsSaved(bool, Result<(), String>),
     /// Switch to the dark (`true`) or light theme.
     SetDark(bool),
+    /// The check for a newer Tocsin (Settings).
+    AppRelease(settings::AppReleaseMsg),
     // addon page
     /// Open the page of the library addon in this folder.
     OpenLibraryPage(String),
@@ -663,6 +679,7 @@ impl App {
             check: None,
             filter: Filter::All,
             search: String::new(),
+            collapsed: BTreeSet::new(),
             busy: false,
             notice: None,
             form: SettingsForm::default(),
@@ -683,6 +700,7 @@ impl App {
             page_seq: 0,
             library_offset: AbsoluteOffset::default(),
             discover_offset: AbsoluteOffset::default(),
+            app_release: settings::AppRelease::default(),
             moving: moving::Moving::default(),
         };
 
@@ -927,6 +945,12 @@ impl App {
             }
             Message::SearchChanged(s) => {
                 self.search = s;
+                Task::none()
+            }
+            Message::ToggleFamily(head) => {
+                if !self.collapsed.remove(&head) {
+                    self.collapsed.insert(head);
+                }
                 Task::none()
             }
             Message::Update(folder) => {
@@ -1189,6 +1213,11 @@ impl App {
                 }
                 self.discover.searching = false;
                 self.discover.outcome = outcome;
+                // A sort or a site chosen for the last answer may not fit
+                // this one (its sites differ, "most stars" may mean
+                // nothing): a new search starts from the search order and
+                // every site. "Confirmed for" stays: it is about the game.
+                self.discover.view = search::SearchView::default();
                 self.discover_offset = AbsoluteOffset::default();
                 self.load_icons()
             }
@@ -1349,6 +1378,9 @@ impl App {
                 self.discover.strict = strict;
                 Task::none()
             }
+            Message::DiscoverSort(sort) => self.arrange(|v| v.sort = sort),
+            Message::DiscoverSite(Some(site)) => self.arrange(|v| v.toggle(site)),
+            Message::DiscoverSite(None) => self.arrange(search::SearchView::all_sites),
             Message::Prepared(name, Err((e, site_only))) => {
                 self.transfer = None;
                 // Its row says "Site only" from now on, instead of an Install
@@ -1542,6 +1574,7 @@ impl App {
                 self.dark = dark;
                 Task::none()
             }
+            Message::AppRelease(msg) => self.update_app_release(msg),
             Message::SettingsSaved(leave, result) => {
                 self.busy = false;
                 match result {
@@ -2053,6 +2086,7 @@ impl App {
         d.searched = None;
         d.tip = None;
         d.strict = false;
+        d.view = search::SearchView::default();
         if let Some(batch) = d.icon_batch.take() {
             cancel_icons(&mut self.icons, batch);
         }

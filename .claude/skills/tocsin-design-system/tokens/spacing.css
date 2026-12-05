@@ -29,6 +29,7 @@
   --pad-sidebar: 18px 14px 14px; /* space::SIDEBAR_PAD */
   --gap-page: 14px;            /* space::PAGE_GAP */
   --gap-row: 8px;              /* space::ROW_GAP */
+  --gap-group: 24px;           /* space::GROUP_GAP: between groups of chips on one line */
   --gap-line: 2px;             /* space::LINE_GAP: a row's name ↔ the meta lines under it */
   --gap-section: 10px;         /* space::SECTION_GAP: the parts of a Settings section, the cells of its rows */
   --indent-child: 24px;        /* space::CHILD_INDENT */
@@ -43,6 +44,7 @@
   --h-progress: 6px;           /* space::PROGRESS_H */
   --icon-head: 32px;           /* space::ICON_HEAD */
   --icon-child: 24px;          /* space::ICON_CHILD */
+  --w-disclosure: 20px;        /* space::DISCLOSURE_W: a family head's ▾ / ▸, square */
   --h-lockup: 52px;            /* space::LOCKUP_H */
   --window-w: 1280px;          /* space::WINDOW */
   --window-h: 800px;
