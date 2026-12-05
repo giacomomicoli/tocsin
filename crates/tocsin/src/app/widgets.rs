@@ -162,6 +162,29 @@ pub(super) fn icon_slot<'a>(
     container(inside).center(side).style(theme::icon_slot).into()
 }
 
+/// The "▾" (open) / "▸" (shut) before a family head; the caller adds the
+/// message, or none when the members show regardless.
+pub(super) fn disclosure<'a>(open: bool) -> Button<'a, Message> {
+    let side = theme::space::DISCLOSURE_W;
+    button(
+        text(if open { "▾" } else { "▸" })
+            .size(size::META)
+            .font(theme::UI)
+            .center()
+            .width(Fill)
+            .height(Fill),
+    )
+    .padding(Padding::ZERO)
+    .width(side)
+    .height(side)
+    .style(theme::disclosure)
+}
+
+/// The disclosure's place on a head with no members, so names line up.
+pub(super) fn disclosure_slot<'a>() -> Element<'a, Message> {
+    space::horizontal().width(theme::space::DISCLOSURE_W).into()
+}
+
 /// Two letters standing for a name without an icon: its first two letters
 /// or digits ("Details! Damage Meter" → "De").
 pub(super) fn monogram(name: &str) -> String {

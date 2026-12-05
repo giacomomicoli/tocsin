@@ -430,6 +430,9 @@ pub struct App {
     check: Option<CheckRun>,
     filter: Filter,
     search: String,
+    /// Family heads, by folder, whose members the library hides. Kept for
+    /// the session, across rescans and installations.
+    collapsed: BTreeSet<String>,
     busy: bool,
     notice: Option<(bool, String)>, // (is_error, text)
     form: SettingsForm,
@@ -469,6 +472,8 @@ pub struct App {
     /// Where the two lists were scrolled, for the addon page's Back.
     library_offset: AbsoluteOffset,
     discover_offset: AbsoluteOffset,
+    /// The "Check for Tocsin updates" button in Settings.
+    app_release: settings::AppRelease,
 }
 
 /// UI events.
@@ -572,6 +577,8 @@ pub enum Message {
     Tick,
     FilterChanged(Filter),
     SearchChanged(String),
+    /// Show or hide the members of the family headed by this folder.
+    ToggleFamily(String),
     OpenUrl(String),
     DismissNotice,
     SelectFolder(usize),
@@ -594,6 +601,8 @@ pub enum Message {
     SettingsSaved(bool, Result<(), String>),
     /// Switch to the dark (`true`) or light theme.
     SetDark(bool),
+    /// The check for a newer Tocsin (Settings).
+    AppRelease(settings::AppReleaseMsg),
     // addon page
     /// Open the page of the library addon in this folder.
     OpenLibraryPage(String),
@@ -665,6 +674,7 @@ impl App {
             check: None,
             filter: Filter::All,
             search: String::new(),
+            collapsed: BTreeSet::new(),
             busy: false,
             notice: None,
             form: SettingsForm::default(),
@@ -685,6 +695,7 @@ impl App {
             page_seq: 0,
             library_offset: AbsoluteOffset::default(),
             discover_offset: AbsoluteOffset::default(),
+            app_release: settings::AppRelease::default(),
         };
 
         if start_on_settings {
@@ -928,6 +939,12 @@ impl App {
             }
             Message::SearchChanged(s) => {
                 self.search = s;
+                Task::none()
+            }
+            Message::ToggleFamily(head) => {
+                if !self.collapsed.remove(&head) {
+                    self.collapsed.insert(head);
+                }
                 Task::none()
             }
             Message::Update(folder) => {
@@ -1550,6 +1567,7 @@ impl App {
                 self.dark = dark;
                 Task::none()
             }
+            Message::AppRelease(msg) => self.update_app_release(msg),
             Message::SettingsSaved(leave, result) => {
                 self.busy = false;
                 match result {

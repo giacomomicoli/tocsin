@@ -42,6 +42,7 @@
   --h-progress: 6px;           /* space::PROGRESS_H */
   --icon-head: 32px;           /* space::ICON_HEAD */
   --icon-child: 24px;          /* space::ICON_CHILD */
+  --w-disclosure: 20px;        /* space::DISCLOSURE_W: a family head's ▾ / ▸, square */
   --h-lockup: 52px;            /* space::LOCKUP_H */
   --window-w: 1280px;          /* space::WINDOW */
   --window-h: 800px;

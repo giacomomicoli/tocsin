@@ -1,7 +1,7 @@
 import React from "react";
 import { Badge } from "../display/Badge.jsx";
 
-export function AddonRow({ icon, kind = "addon", child = false, disabled = false, name, meta, notes = [], installed, latest, status = "muted", statusLabel, actions }) {
+export function AddonRow({ icon, kind = "addon", child = false, disabled = false, name, meta, notes = [], installed, latest, status = "muted", statusLabel, actions, fold, onFold }) {
   const [hover, setHover] = React.useState(false);
   const ghost = kind === "missing";
   // A folder holding addons one level too deep: the missing look, at head level.
@@ -21,6 +21,7 @@ export function AddonRow({ icon, kind = "addon", child = false, disabled = false
   const row = (
     <div style={box} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       {(child || ghost) && <span style={{ fontSize: "var(--fs-14)", color: "var(--text-3)" }}>└</span>}
+      {!child && !ghost && fold && <Disclosure fold={fold} onFold={onFold} />}
       <div style={{ width: child || ghost || kind === "removed" ? 24 : 32, height: child || ghost || kind === "removed" ? 24 : 32, flex: "none", boxSizing: "border-box", border: "1px solid var(--border-frame)", borderRadius: "var(--r-1)", background: "var(--surface-sunken)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", opacity: alarm || removed ? 0.5 : 1 }}>
         {icon ? <img src={icon} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: child || ghost ? 11 : 14, color: "var(--text-gold)" }}>{String(name).replace(/[^A-Za-z0-9]/g, "").slice(0, 2)}</span>}
       </div>
@@ -46,4 +47,23 @@ export function AddonRow({ icon, kind = "addon", child = false, disabled = false
     </div>
   );
   return child || ghost ? <div style={{ paddingLeft: "var(--indent-child)" }}>{row}</div> : row;
+}
+
+/** A family head's "▾" / "▸"; "alone" keeps its place empty so names line up. */
+function Disclosure({ fold, onFold }) {
+  const [hover, setHover] = React.useState(false);
+  const side = "var(--w-disclosure)";
+  if (fold === "alone") return <span style={{ width: side, flex: "none" }} />;
+  const live = fold !== "forced";
+  const lit = hover && live;
+  return (
+    <button
+      onClick={live ? onFold : undefined}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{ width: side, height: side, flex: "none", padding: 0, border: "1px solid transparent", borderRadius: "var(--r-1)", background: lit ? "var(--btn-ghost-bg-hover)" : "transparent", color: lit ? "var(--text-gold)" : "var(--text-2)", fontFamily: "var(--font-ui)", fontSize: "var(--fs-12)", cursor: live ? "pointer" : "default", opacity: live ? 1 : 0.4 }}
+    >
+      {fold === "shut" ? "▸" : "▾"}
+    </button>
+  );
 }
