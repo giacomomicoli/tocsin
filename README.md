@@ -318,6 +318,16 @@ Tocsin remembers where you installed an addon from and keeps checking there.
 Addons you already have are marked *Installed*. Search runs when you press
 Enter.
 
+Above the results, chips sort and narrow them. *Most downloaded* and *Most
+stars* (GitHub's) reorder the results the search found, up to twenty per
+site, not a site's whole catalog; an addon on several sites counts its
+highest download figure, as sites count differently. *Sites* keeps the
+addons offered by any of the sites you pick: *GitHub* plus *WoWInterface*
+shows everything on either, and puts those sites' lines first in each
+result. They add to *Confirmed for* your game and *Everything found*, stay
+as they are while you read an addon's page, and start over with each new
+search.
+
 > [!NOTE]
 > Some sites can't be installed from in Tocsin, and those lines say
 > *Site only* instead of showing **Install**. Click the **?** next to it to
