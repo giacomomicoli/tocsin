@@ -189,6 +189,7 @@ impl App {
             return;
         };
         if self.busy {
+            self.notice = Some((false, "Tocsin is busy; import the list again in a moment.".into()));
             return;
         }
         let plan = Plan::new(parsed, &self.addons, creds);

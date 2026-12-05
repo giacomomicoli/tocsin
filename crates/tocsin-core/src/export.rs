@@ -323,11 +323,14 @@ fn in_game_folder(path: &Path, game_folders: &[PathBuf]) -> bool {
     let Some(dir) = path.parent().and_then(|p| p.canonicalize().ok()) else {
         return false;
     };
+    // An `AddOns` folder picked as such (no `Interface` above it) counts too.
+    let around = |d: &PathBuf| match d.parent().and_then(Path::parent) {
+        Some(root) if d.ends_with("Interface/AddOns") => vec![root.join("WTF"), root.join("Interface")],
+        _ => vec![d.clone()],
+    };
     game_folders
         .iter()
-        .filter(|d| d.ends_with("Interface/AddOns"))
-        .filter_map(|d| d.parent()?.parent())
-        .flat_map(|root| [root.join("WTF"), root.join("Interface")])
+        .flat_map(around)
         .filter_map(|p| p.canonicalize().ok())
         .any(|forbidden| dir.starts_with(forbidden))
 }
@@ -684,6 +687,11 @@ version = "9.6.37349"
         }
         // Beside the game folder is fine.
         save(&list, &game.join("list.toml"), &folders).unwrap();
+        // A bare AddOns folder added as it is.
+        let bare = tmp.path().join("AddOns");
+        std::fs::create_dir_all(&bare).unwrap();
+        let r = save(&list, &bare.join("list.toml"), std::slice::from_ref(&bare));
+        assert!(matches!(r, Err(ListError::InGameFolder)));
     }
 
     #[test]
