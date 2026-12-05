@@ -12,7 +12,8 @@ is described in `README.md`; the internals and the security model are in
 The workspace has two crates:
 
 - `crates/tocsin-core` — library, no GUI: `.toc` parsing, discovery heuristics,
-  version comparison, update sources, families, secrets, what the desktop
+  version comparison, update sources, families, secrets, Tocsin's own
+  release check (`app_release.rs`: manual, version only, fixed link), what the desktop
   offers (`desktop.rs`: whether a folder dialog exists on Linux), addon icons
   (`icons.rs`: allowed hosts, capped download, limited decode, disk cache),
   the game's own icon (`game_icon.rs`: capped reads of the executable's

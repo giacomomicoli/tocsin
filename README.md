@@ -362,6 +362,15 @@ forgets the folder. Nothing on disk is touched, and you can add it again any
 time. In *Settings → Theme* you can choose between a dark look
 (*Void*, the default) and a light one (*Sunwell*).
 
+### A new Tocsin
+
+Tocsin does not update itself, and does not look for a new version on its
+own. Press **Check for Tocsin updates** at the bottom of *Settings*: it asks
+GitHub for the newest release and says whether it is newer than yours. If
+it is, **Open** takes you to its release page, and downloading it is up to
+you, as the first time. (Why not an automatic update: the releases are not
+signed, see [Why the releases aren't signed](#why-the-releases-arent-signed).)
+
 ## CurseForge key (optional, but recommended)
 
 GitHub, WoWInterface and Tukui answer anyone. CurseForge only answers people
@@ -427,7 +436,9 @@ and start a keyring and open Tocsin again.
   CurseForge for the logos of your CurseForge addons, which tells CurseForge
   which ones you have. Opening an addon's page asks its site for that page
   and its pictures, so the site (and `i.imgur.com`, for pictures kept there)
-  sees which addon you looked at. Nothing else about you or your computer is
+  sees which addon you looked at. **Check for Tocsin updates** asks GitHub
+  for Tocsin's own releases, which tells GitHub that you run Tocsin, and
+  nothing about your addons. Nothing else about you or your computer is
   sent.
 - It writes only in your `AddOns` folder (the addons, plus three hidden
   folders for downloads in progress, previous versions and disabled addons),

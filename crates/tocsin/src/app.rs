@@ -469,6 +469,8 @@ pub struct App {
     /// Where the two lists were scrolled, for the addon page's Back.
     library_offset: AbsoluteOffset,
     discover_offset: AbsoluteOffset,
+    /// The "Check for Tocsin updates" button in Settings.
+    app_release: settings::AppRelease,
 }
 
 /// UI events.
@@ -592,6 +594,8 @@ pub enum Message {
     SettingsSaved(bool, Result<(), String>),
     /// Switch to the dark (`true`) or light theme.
     SetDark(bool),
+    /// The check for a newer Tocsin (Settings).
+    AppRelease(settings::AppReleaseMsg),
     // addon page
     /// Open the page of the library addon in this folder.
     OpenLibraryPage(String),
@@ -684,6 +688,7 @@ impl App {
             page_seq: 0,
             library_offset: AbsoluteOffset::default(),
             discover_offset: AbsoluteOffset::default(),
+            app_release: settings::AppRelease::default(),
         };
 
         if start_on_settings {
@@ -1547,6 +1552,7 @@ impl App {
                 self.dark = dark;
                 Task::none()
             }
+            Message::AppRelease(msg) => self.update_app_release(msg),
             Message::SettingsSaved(leave, result) => {
                 self.busy = false;
                 match result {
