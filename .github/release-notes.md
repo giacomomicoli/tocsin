@@ -24,24 +24,39 @@ Prefer not to run a downloaded program? The same build takes three commands
 from the source, on either system: see
 [Building it yourself](https://github.com/giacomomicoli/tocsin#building-it-yourself).
 
-### What's new in 0.4.4
+### What's new in 0.5.0
 
-A fix for an install that could take away another addon.
+Four things you asked for: moving your addons to another PC, sorting and
+filtering search results, folding addon families, and checking for a new
+Tocsin from the app.
 
-- **Installing an addon no longer removes another one that ships the same
-  folder.** When two addons both include a library folder (SkillUp Forever
-  and Shortest Path Forever both shipped `ForeverCore`), installing one could
-  be taken for an update of the other: the other addon was moved to the
-  backup, and a later update deleted that backup. Tocsin now goes by each
-  addon's own folder, a shared folder simply goes with the addon installed
-  last, and nothing outside the addon being installed is touched. An addon
-  lost this way is not brought back: install it again from *Get addons*.
-  ([#56](https://github.com/giacomomicoli/tocsin/issues/56))
+- **Move your addons to another PC.** *Settings → Move addons* exports the
+  list of a game's addons: where each comes from, the version you had and
+  what you told Tocsin about it. On the other PC, *Import list…* shows what
+  it would do before anything downloads, then installs each addon fresh from
+  its own site. Addons with no download for apps (Zygor and the like) are
+  listed for you to install by hand. Settings and profiles (`WTF`) are not
+  moved: copy that folder yourself, with the game closed.
+  ([#36](https://github.com/giacomomicoli/tocsin/issues/36))
+- **Sort and filter search results.** In *Get addons*, sort what the search
+  found by downloads or by GitHub stars, and keep only the sites you want.
+  It works with *Confirmed for* / *Everything found*, and it orders the
+  results that came back, not a site's whole catalog.
+  ([#46](https://github.com/giacomomicoli/tocsin/issues/46))
+- **Fold an addon family.** In the Library, ▾ next to an addon with modules
+  (DBM, BigWigs, Routine) hides them. A folded family still says when one of
+  its modules has an update or a missing dependency.
+  ([#48](https://github.com/giacomomicoli/tocsin/issues/48))
+- **Check for a new Tocsin.** *Settings → Tocsin* has a *Check for Tocsin
+  updates* button: it asks GitHub for the newest release, only when you
+  press it, and opens its page if it is newer. Tocsin still never updates
+  itself. ([#10](https://github.com/giacomomicoli/tocsin/issues/10))
 
-Also in the 0.4 line: 0.4.3 fixed addons placed in the wrong family or not
-seen at all (a GitHub link taken from another project's readme, QuestieDB's
-15 MB `.toc`, a shared library pulled into an addon's family). See the
-[0.4.3 notes](https://github.com/giacomomicoli/tocsin/releases/tag/v0.4.3).
+Also in the 0.4 line: 0.4.4 stopped an install from taking away another
+addon that ships the same folder, and 0.4.3 fixed addons placed in the wrong
+family or not seen at all. See the
+[0.4.4](https://github.com/giacomomicoli/tocsin/releases/tag/v0.4.4) and
+[0.4.3](https://github.com/giacomomicoli/tocsin/releases/tag/v0.4.3) notes.
 
 New in 0.4.0, for those coming from 0.3: Tocsin runs on Linux, with a
 `.tar.gz` next to the Windows zip. See the
