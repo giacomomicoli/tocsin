@@ -35,6 +35,7 @@ use crate::theme::{self, Tone};
 // state without it being widened; views stay pure functions of `&self`.
 mod discover;
 mod library;
+mod moving;
 mod page;
 mod settings;
 mod widgets;
@@ -466,6 +467,8 @@ pub struct App {
     /// Where the two lists were scrolled, for the addon page's Back.
     library_offset: AbsoluteOffset,
     discover_offset: AbsoluteOffset,
+    /// Settings' *Move addons*: the imported list and its installs.
+    moving: moving::Moving,
 }
 
 /// UI events.
@@ -610,6 +613,8 @@ pub enum Message {
     PageBack,
     /// A list was scrolled: where to put it back on PageBack.
     ListScrolled(Screen, AbsoluteOffset),
+    /// Settings' *Move addons*: export and import the addon list.
+    Move(moving::Msg),
 }
 
 impl App {
@@ -678,6 +683,7 @@ impl App {
             page_seq: 0,
             library_offset: AbsoluteOffset::default(),
             discover_offset: AbsoluteOffset::default(),
+            moving: moving::Moving::default(),
         };
 
         if start_on_settings {
@@ -1504,6 +1510,7 @@ impl App {
                 Task::none()
             }
             Message::ConfirmRemoveFolder => self.remove_game_folder(),
+            Message::Move(msg) => self.update_move(msg),
             Message::KeyChanged(secret, Typed(value)) => {
                 if self.key_status.get(&secret) != Some(&KeyStatus::Env) {
                     self.form.input.insert(secret, value);
@@ -1673,6 +1680,9 @@ impl App {
     /// What the footer says while a check runs or waits, in place of the
     /// notice: "Checking updates · 12 of 55…".
     fn activity(&self) -> Option<String> {
+        if let Some(import) = self.import_activity() {
+            return Some(import);
+        }
         if let Some(run) = self.check.as_ref().filter(|r| r.gen == self.lib_gen) {
             return Some(format!("Checking updates · {} of {}…", run.done, run.total));
         }

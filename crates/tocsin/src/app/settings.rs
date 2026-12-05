@@ -21,6 +21,7 @@ impl App {
         let body = column![
             frame(self.folders_section()),
             frame(self.keys_section()),
+            frame(self.move_section()),
             frame(self.theme_section()),
             row![
                 space::horizontal(),
@@ -165,7 +166,7 @@ impl App {
     }
 }
 
-fn section_title(title: &str) -> Element<'_, Message> {
+pub(super) fn section_title(title: &str) -> Element<'_, Message> {
     text(title)
         .size(size::SECTION)
         .font(theme::DISPLAY)
@@ -173,6 +174,6 @@ fn section_title(title: &str) -> Element<'_, Message> {
         .into()
 }
 
-fn description(body: &str) -> Element<'_, Message> {
+pub(super) fn description(body: &str) -> Element<'_, Message> {
     text(body).size(size::META).style(theme::muted).into()
 }

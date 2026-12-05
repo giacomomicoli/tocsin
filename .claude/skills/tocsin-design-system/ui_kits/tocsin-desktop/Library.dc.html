@@ -296,6 +296,16 @@ input::placeholder{color:var(--text-3)}
               </sc-for>
             </div>
           </div>
+          <div style="flex:none;border:1px solid var(--border-frame);border-radius:4px;background:var(--surface-frame-gradient);box-shadow:var(--shadow-frame);padding:3px">
+            <div style="border:1px solid var(--border-frame-inner);border-radius:2px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+              <span style="font-family:var(--font-display);font-weight:600;font-size:16px;color:var(--text-title)">Move addons</span>
+              <span style="font-size:12px;color:var(--text-2);text-wrap:pretty">Export the list of addons of this installation, then import it on another PC: Tocsin downloads each addon again from its own source. Settings and profiles (WTF) are not moved.</span>
+              <div style="display:flex;justify-content:flex-end;gap:8px">
+                <button style="padding:8px 14px;font-size:13px;line-height:1.3;border:1px solid var(--btn-ghost-border);border-radius:3px;background:transparent;color:var(--btn-ghost-text);font-family:var(--font-ui);font-weight:500;cursor:pointer;white-space:nowrap" style-hover="background:var(--btn-ghost-bg-hover)">Export Retail list…</button>
+                <button style="padding:8px 14px;font-size:13px;line-height:1.3;border:1px solid var(--btn-primary-border);border-radius:3px;background:var(--btn-primary-bg);color:var(--btn-primary-text);font-family:var(--font-display);font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:var(--btn-primary-bg-hover)">Import list…</button>
+              </div>
+            </div>
+          </div>
           <div style="flex:none;display:flex;justify-content:flex-end">
             <button onClick="{{ saveKeys }}" disabled="{{ saveDisabled }}" style="padding:9px 18px;font-size:13px;line-height:1.3;border:1px solid var(--btn-primary-border);border-radius:3px;background:var(--btn-primary-bg);color:var(--btn-primary-text);font-family:var(--font-display);font-weight:600;cursor:pointer;white-space:nowrap;opacity:{{ saveOpacity }}" style-hover="background:var(--btn-primary-bg-hover)">{{ saveLabel }}</button>
           </div>

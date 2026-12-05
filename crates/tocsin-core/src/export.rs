@@ -151,6 +151,13 @@ pub struct Rejected {
     pub reason: String,
 }
 
+impl Rejected {
+    /// Short label for the plan's rows.
+    pub fn label(&self) -> &'static str {
+        "Left out"
+    }
+}
+
 /// An imported list and what of it could not be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parsed {

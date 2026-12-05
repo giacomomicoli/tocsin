@@ -252,6 +252,36 @@ pub struct Report {
     pub missing: Vec<(String, String)>,
 }
 
+/// How a whole import went, from its reports.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// Entries installed.
+    pub installed: usize,
+    /// Entries and members that could not be installed.
+    pub failed: usize,
+    /// Every folder the import put in `AddOns`: what to check afterwards.
+    pub folders: Vec<String>,
+}
+
+impl Tally {
+    /// Count `reports`.
+    pub fn of<'a>(reports: impl IntoIterator<Item = &'a Report>) -> Self {
+        let mut t = Self::default();
+        for r in reports {
+            match &r.outcome {
+                Outcome::Installed(folders) => {
+                    t.installed += 1;
+                    t.folders.extend(folders.iter().cloned());
+                }
+                Outcome::Failed(_) => t.failed += 1,
+                Outcome::CameWithAnother => {}
+            }
+            t.failed += r.missing.len();
+        }
+        t
+    }
+}
+
 /// Folders this import installed so far, lowercase, behind the lock that
 /// also makes installs one at a time: two unpacks at once would race on
 /// the install log and the staging folder.
@@ -564,6 +594,38 @@ members = [
             ["ZygorGuidesViewer"]
         );
         assert!(plan.new_overrides(&manifest()).is_empty());
+    }
+
+    #[test]
+    fn a_tally_counts_entries_and_missing_members() {
+        let reports = [
+            Report {
+                folder: "Routine".into(),
+                outcome: Outcome::Installed(vec!["Routine".into()]),
+                missing: vec![(
+                    "RoutineData".into(),
+                    "the release from GitHub does not ship it".into(),
+                )],
+            },
+            Report {
+                folder: "Details".into(),
+                outcome: Outcome::Failed("no release found".into()),
+                missing: Vec::new(),
+            },
+            Report {
+                folder: "!BugGrabber".into(),
+                outcome: Outcome::CameWithAnother,
+                missing: Vec::new(),
+            },
+        ];
+        assert_eq!(
+            Tally::of(&reports),
+            Tally {
+                installed: 1,
+                failed: 2,
+                folders: vec!["Routine".into()],
+            }
+        );
     }
 
     #[test]

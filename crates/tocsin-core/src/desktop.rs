@@ -6,11 +6,21 @@
 //! i3, Hyprland without a portal backend) or a minimal install may have
 //! neither, and then the dialog comes back empty at once, exactly as if the
 //! user had closed it. This module tells the two apart, so *Add game folder*
-//! can say why nothing opened.
+//! (and the file windows of *Move addons*) can say why nothing opened.
 
 /// Shown when no folder dialog can open on this desktop.
 pub const NO_FOLDER_DIALOG: &str = "The folder window could not open: this desktop has no file chooser. \
      Install xdg-desktop-portal with the backend for your desktop (or zenity), then try again.";
+
+/// Shown when no file window (save or open, for the addon list) can open.
+pub const NO_FILE_DIALOG: &str = "The file window could not open: this desktop has no file chooser. \
+     Install xdg-desktop-portal with the backend for your desktop (or zenity), then try again.";
+
+/// [`folder_dialog_problem`] for the file windows of *Move addons*: the
+/// same service opens both, so the same probe answers.
+pub async fn file_dialog_problem() -> Option<&'static str> {
+    folder_dialog_problem().await.map(|_| NO_FILE_DIALOG)
+}
 
 /// Why the folder dialog gave nothing back: `None` when it could open (the
 /// user closed it), a message for the user when the desktop has no dialog.
