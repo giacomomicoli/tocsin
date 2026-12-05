@@ -22,6 +22,7 @@ impl App {
         let body = column![
             frame(self.folders_section()),
             frame(self.keys_section()),
+            frame(self.move_section()),
             frame(self.theme_section()),
             frame(self.version_section()),
             row![
@@ -274,7 +275,7 @@ impl App {
             .spacing(theme::space::ROW_GAP)
             .align_y(Alignment::Center),
         ]
-        .spacing(10)
+        .spacing(theme::space::SECTION_GAP)
         .into()
     }
 }
@@ -301,7 +302,7 @@ fn verdict_short(verdict: &Verdict) -> String {
     }
 }
 
-fn section_title(title: &str) -> Element<'_, Message> {
+pub(super) fn section_title(title: &str) -> Element<'_, Message> {
     text(title)
         .size(size::SECTION)
         .font(theme::DISPLAY)
@@ -309,6 +310,6 @@ fn section_title(title: &str) -> Element<'_, Message> {
         .into()
 }
 
-fn description(body: &str) -> Element<'_, Message> {
+pub(super) fn description(body: &str) -> Element<'_, Message> {
     text(body).size(size::META).style(theme::muted).into()
 }

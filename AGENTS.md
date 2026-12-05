@@ -18,7 +18,9 @@ The workspace has two crates:
   (`icons.rs`: allowed hosts, capped download, limited decode, disk cache),
   the game's own icon (`game_icon.rs`: capped reads of the executable's
   resources, decoded by `icons.rs`), addon pages (`page/`: description
-  converters to plain blocks, page pictures with their own allowed hosts).
+  converters to plain blocks, page pictures with their own allowed hosts),
+  the addon list to move addons to another PC (`export.rs`: the file
+  format, read as untrusted input; `import.rs`: the plan and the installs).
 - `crates/tocsin` — the iced GUI. Thin: state, messages, views. Logic lives in core.
   `app.rs` holds state, `update` and the window frame; each page's view is a
   child module (`app/library.rs`, `app/discover.rs`, `app/settings.rs`), the
@@ -45,6 +47,7 @@ cargo run -p tocsin-core --example install -- <AddOns> <zip> [key]   # headless 
 cargo run -p tocsin-core --example search -- <query> [retail|classic|vanilla]   # headless search
 cargo run -p tocsin-core --example page -- github:<owner>/<repo>   # headless addon page (or curseforge:<id>, wowinterface:<id>, tukui:<slug>)
 cargo run -p tocsin-core --example dialog   # whether this desktop can open a folder dialog (Linux)
+cargo run -p tocsin-core --example export -- <AddOns> [list.toml]   # headless addon list, or the plan of importing one
 ```
 
 CI runs fmt, clippy with `-D warnings`, tests on Windows and Linux, and
@@ -64,7 +67,8 @@ When goals conflict, they rank in this order.
      `page::media::ALLOWED_HOSTS` for addon page pictures). Never add another
      client outside it. A new host is a security change: say so in
      "Security posture" in `docs/technical.md`.
-   - Every file read has a size cap and reads only well-known names. Never walk
+   - Every file read has a size cap and reads only well-known names (or the
+     one file the user picks, an imported addon list). Never walk
      an addon tree recursively. Never follow symlinks. The icon cache counts:
      its files are read back through `icons::decode` under the same caps.
    - Images from the network are untrusted input: they are decoded only by
@@ -86,7 +90,8 @@ When goals conflict, they rank in this order.
    - Writes go to `AddOns/<Folder>`, `AddOns/.tocsin-staging`,
      `AddOns/.tocsin-backup`, `AddOns/.tocsin-disabled`, the config dir
      (`tocsin.toml`) and the cache dir (`downloads/`, `icons/`), nowhere else
-     (plus the one-time move of early builds' folders in `paths::migrate_legacy`); a cache file is written to a new
+     (plus the one-time move of early builds' folders in `paths::migrate_legacy`,
+     and the addon list file the user names in the save window, `export::save`); a cache file is written to a new
      temporary file and renamed, never through a link. `WTF` is read-only territory, always. Downloads are
      accepted only from `download::ALLOWED_HOSTS`; zips go through
      `archive::inspect` before `archive::extract`; folders move by rename,

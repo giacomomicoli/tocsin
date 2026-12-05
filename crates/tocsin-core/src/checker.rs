@@ -12,7 +12,7 @@ use crate::manifest::Manifest;
 use crate::sources::{fetch_latest, Credentials, Release, SourceError, SourceRef};
 
 /// At most this many requests in flight at once, so we never hammer an API.
-const MAX_CONCURRENCY: usize = 6;
+pub const MAX_CONCURRENCY: usize = 6;
 
 /// Result of checking one addon.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -142,6 +142,8 @@ in Settings.
   to re-enable it by hand.
 - Unpacking happens in `AddOns\.tocsin-staging\`, which is empty between
   operations and cleaned at start-up.
+- An exported addon list (*Settings → Move addons*) goes where you save it,
+  and nowhere else; Tocsin keeps no copy.
 
 [install-design.md](install-design.md) explains the install mechanics and why.
 
@@ -190,7 +192,9 @@ that way:
   under the same limits as a download). Fonts and logos are built into the
   program; no asset file is read at runtime.
 - Writes only inside `AddOns` (the addon folders it installs, plus its three
-  dot-folders) and its own cache directory. Never `WTF`, never anything else.
+  dot-folders), its own config and cache directories, and the one file the
+  user names in the save window when exporting an addon list (below). Never
+  `WTF`, never anything else.
   The Microsoft Store package (see [microsoft-store.md](microsoft-store.md))
   runs the same exe with only the `runFullTrust` capability; Windows moves
   its settings and cache into the package's own folder, nothing else changes.
@@ -353,7 +357,41 @@ that way:
   with no keyring running), saving a key fails with a message naming the
   environment variable to use instead; the key is never written anywhere
   else as a fallback.
-- On Linux, the folder dialog is the desktop's own (`xdg-desktop-portal`, or
+- *Move addons* (Settings) exports and imports an addon list: a TOML file
+  (`tocsin_core::export`) of folder names, display names, versions,
+  sources and the user's `tocsin.toml` overrides for those folders (the
+  version override left out). No path, no key, nothing of `WTF`.
+  - Export writes only the file the user names in the system's save
+    window, through a new temporary file beside it (created exclusively,
+    never through a link) renamed over it. A destination inside the `WTF`
+    or `Interface` folder of a game folder added to Tocsin, or a folder,
+    is refused.
+  - Import reads only the file the user picks in the open window: a plain
+    file, not a link, at most 1 MiB, UTF-8. It is untrusted (anyone can
+    write one): it must be TOML with a `format` this build knows; each
+    entry is then read on its own and a bad one is left out and listed,
+    the rest still import; at most 2000 entries, 64 members each, names
+    and versions cut and stripped of control characters. Folder names
+    must be plain names `AddOns` can hold (no separator, no `..`, no
+    dot-folder, nothing Windows would store differently), and a source is
+    kept only if every field is one Tocsin would derive itself (GitHub
+    owner and repository, slugs and tag prefixes in their own character
+    sets, ids above zero, a manual page that passes the `https://` browser
+    rule); anything else is dropped before it can reach a path or a URL.
+  - Nothing is downloaded until the user has seen the plan and pressed
+    *Install*. The installs are the same as from search: the latest release
+    from the addon's own source, downloads only from the providers' hosts,
+    each zip inspected before extraction, six downloads at a time and one
+    unpack at a time. A zip that would replace a folder that was in
+    `AddOns` before the import is not installed (the import cannot ask);
+    one shipping a folder another addon of the same import installed
+    replaces it like any install, into the backup. The list's overrides are
+    added to `tocsin.toml` for folders it has none for.
+  - The requests are those of installing the same addons from search: each
+    provider learns which of its addons you install. The list itself is
+    never sent anywhere.
+- On Linux, the folder dialog (and the save and open windows of *Move
+  addons*) is the desktop's own (`xdg-desktop-portal`, or
   `zenity`), reached over the session bus. When it gives nothing back,
   Tocsin asks the bus whether a file chooser exists at all and looks for
   `zenity` in the `PATH` folders (presence only, nothing is read or run), to
