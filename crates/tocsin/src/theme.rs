@@ -89,6 +89,9 @@ pub mod space {
     pub const CONFIRM_PAD: [u16; 2] = [12, 16];
     pub const ICON_HEAD: f32 = 32.0;
     pub const ICON_CHILD: f32 = 24.0;
+    /// A family head's disclosure "▾" / "▸", square; a head of one keeps
+    /// the place empty so every name starts at the same x.
+    pub const DISCLOSURE_W: f32 = 20.0;
     pub const VERSIONS_W: f32 = 120.0;
     pub const BADGE_COL_W: f32 = 150.0;
     pub const SEARCH_W: f32 = 240.0;
@@ -691,6 +694,24 @@ pub fn remove_mark(theme: &Theme, status: button::Status) -> button::Style {
         shadow: Shadow::default(),
         snap: false,
     }
+}
+/// The "▾" / "▸" before a family head that shows or hides its members: a
+/// muted glyph, gold on the ghost wash under the cursor. Disabled (a search
+/// or filter shows the members anyway) fades like every disabled control.
+/// Label font: UI.
+pub fn disclosure(theme: &Theme, status: button::Status) -> button::Style {
+    let t = tokens(theme);
+    let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
+    disabled_alpha(
+        status,
+        button::Style {
+            background: hover.then(|| t.ghost_hover.into()),
+            text_color: if hover { t.text_gold } else { t.text_2 },
+            border: bd(Color::TRANSPARENT, R1),
+            shadow: Shadow::default(),
+            snap: false,
+        },
+    )
 }
 /// An addon's icon and name in a list row, which open its page: no
 /// surface, no border, the name turning gold under the cursor. `dim` keeps

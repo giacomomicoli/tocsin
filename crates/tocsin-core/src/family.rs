@@ -23,6 +23,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::addon::InstalledAddon;
+use crate::checker::UpdateStatus;
 use crate::sources::SourceRef;
 
 /// A family: indices into the slice passed to [`group`].
@@ -243,6 +244,85 @@ pub fn missing_dependencies(addons: &[InstalledAddon]) -> BTreeMap<usize, Vec<St
         }
     }
     out
+}
+
+/// What a collapsed family keeps out of sight in the library: its members,
+/// the rows of its missing dependencies, and among them what the user would
+/// want to know about without opening it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hidden {
+    /// Members not shown.
+    pub members: usize,
+    /// Members with an update of their own: not the same zip as the head's,
+    /// which the head's Update installs anyway (Details' plugins, DBM's
+    /// modules).
+    pub outdated: usize,
+    /// Members the "Needs attention" filter would show: an error, a page to
+    /// check, no source, an unknown version, or something wrong on disk.
+    pub attention: usize,
+    /// Hard dependencies not installed, of the head or of a member: their
+    /// rows sit under the head too.
+    pub missing: usize,
+}
+
+impl Hidden {
+    /// Tally `family` (from [`group`] over `addons`) with the statuses by
+    /// folder and the missing dependencies by index (from
+    /// [`missing_dependencies`] over the same `addons`).
+    pub fn of(
+        family: &Family,
+        addons: &[InstalledAddon],
+        statuses: &BTreeMap<String, UpdateStatus>,
+        missing: &BTreeMap<usize, Vec<String>>,
+    ) -> Self {
+        let head_zip = match statuses.get(&addons[family.head].folder) {
+            Some(UpdateStatus::Outdated(r)) => r.download.as_deref(),
+            _ => None,
+        };
+        let mut hidden = Self {
+            members: family.members.len(),
+            missing: missing.get(&family.head).map_or(0, Vec::len),
+            ..Self::default()
+        };
+        for &i in &family.members {
+            let a = &addons[i];
+            let status = statuses.get(&a.folder);
+            if let Some(UpdateStatus::Outdated(r)) = status {
+                if head_zip.is_none() || r.download.as_deref() != head_zip {
+                    hidden.outdated += 1;
+                }
+            }
+            if status.is_some_and(UpdateStatus::needs_attention) || a.issues.iter().any(|i| i.is_blocking()) {
+                hidden.attention += 1;
+            }
+            hidden.missing += missing.get(&i).map_or(0, Vec::len);
+        }
+        hidden
+    }
+
+    /// Whether anything hidden asks for the user: an update, an attention
+    /// item or a missing dependency.
+    pub fn is_notable(&self) -> bool {
+        self.outdated + self.attention + self.missing > 0
+    }
+
+    /// The line under a collapsed head: "4 modules hidden · 1 update
+    /// available · 1 needs attention · 1 missing dependency", the counts
+    /// that are zero left out.
+    pub fn describe(&self) -> String {
+        let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        let mut parts = vec![plural(self.members, "module hidden", "modules hidden")];
+        if self.outdated > 0 {
+            parts.push(plural(self.outdated, "update available", "updates available"));
+        }
+        if self.attention > 0 {
+            parts.push(plural(self.attention, "needs attention", "need attention"));
+        }
+        if self.missing > 0 {
+            parts.push(plural(self.missing, "missing dependency", "missing dependencies"));
+        }
+        parts.join(" · ")
+    }
 }
 
 struct UnionFind {
@@ -493,5 +573,80 @@ mod tests {
                 members: vec![]
             }]
         );
+    }
+
+    fn outdated(download: &str) -> UpdateStatus {
+        UpdateStatus::Outdated(crate::sources::Release {
+            version: crate::Version::parse("12.0.30"),
+            url: String::new(),
+            published_at: None,
+            download: Some(download.into()),
+            digest: None,
+            provider: "CurseForge".into(),
+            interfaces: None,
+            size: None,
+            summary: None,
+        })
+    }
+
+    /// DBM: the core and its modules, as a CurseForge zip ships them, plus a
+    /// separately released module and one that cannot be checked.
+    fn dbm() -> Vec<InstalledAddon> {
+        vec![
+            addon("DBM-Core", "## Title: DBM\n"),
+            addon("DBM-Raids-MID", "## Title: DBM Raids\n## X-Part-Of: DBM-Core\n"),
+            addon("DBM-PvP", "## Title: DBM PvP\n## X-Part-Of: DBM-Core\n"),
+            addon(
+                "DBM-Dungeons",
+                "## Title: DBM Dungeons\n## X-Part-Of: DBM-Core\n## Dependencies: DBM-StatusBarTimers\n",
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_collapsed_family_tells_what_it_hides() {
+        let addons = dbm();
+        let fams = group(&addons);
+        assert_eq!(fams.len(), 1);
+        let statuses = BTreeMap::from([
+            ("DBM-Core".to_string(), outdated("https://x/dbm.zip")),
+            // The same zip as the core: its Update covers it.
+            ("DBM-Raids-MID".to_string(), outdated("https://x/dbm.zip")),
+            ("DBM-PvP".to_string(), outdated("https://x/dbm-pvp.zip")),
+            (
+                "DBM-Dungeons".to_string(),
+                UpdateStatus::Error("no answer".into()),
+            ),
+        ]);
+        let hidden = Hidden::of(&fams[0], &addons, &statuses, &missing_dependencies(&addons));
+        assert_eq!(
+            hidden,
+            Hidden {
+                members: 3,
+                outdated: 1,
+                attention: 1,
+                missing: 1
+            }
+        );
+        assert!(hidden.is_notable());
+        assert_eq!(
+            hidden.describe(),
+            "3 modules hidden · 1 update available · 1 needs attention · 1 missing dependency"
+        );
+    }
+
+    #[test]
+    fn a_quiet_collapsed_family_only_counts_its_members() {
+        let addons = vec![
+            addon("RoutineData", "## Title: Routine Data\n"),
+            addon(
+                "MidnightRoutine",
+                "## Title: Routine\n## Dependencies: RoutineData\n",
+            ),
+        ];
+        let fams = group(&addons);
+        let hidden = Hidden::of(&fams[0], &addons, &BTreeMap::new(), &BTreeMap::new());
+        assert!(!hidden.is_notable());
+        assert_eq!(hidden.describe(), "1 module hidden");
     }
 }
