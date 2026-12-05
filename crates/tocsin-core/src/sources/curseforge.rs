@@ -493,7 +493,7 @@ pub fn slug_from_url(url: &str) -> Option<String> {
 
 /// What a CurseForge slug is made of (lowercase letters, digits, `-`, `_`);
 /// anything else never reaches a URL.
-fn valid_slug(s: &str) -> bool {
+pub(crate) fn valid_slug(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
         && s.chars()

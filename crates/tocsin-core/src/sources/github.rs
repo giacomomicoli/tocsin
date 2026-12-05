@@ -609,7 +609,7 @@ async fn readme_with(http: &Http, url: &str, token: Option<&str>) -> Result<Stri
 }
 
 /// Owner/repo names: GitHub allows alphanumerics, `-`, `_` and `.`.
-fn valid_segment(s: &str) -> bool {
+pub(crate) fn valid_segment(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 100
         && s.chars()

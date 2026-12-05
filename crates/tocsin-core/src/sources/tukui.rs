@@ -70,7 +70,7 @@ pub fn slug_from_url(url: &str) -> Option<String> {
     valid_slug(&slug).then_some(slug)
 }
 
-fn valid_slug(s: &str) -> bool {
+pub(crate) fn valid_slug(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 

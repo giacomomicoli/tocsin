@@ -63,6 +63,19 @@ pub enum SourceRef {
     },
 }
 
+/// Longest manual page address [`SourceRef::is_valid`] accepts: a homepage,
+/// not a document.
+const MAX_MANUAL_URL: usize = 512;
+
+/// A release tag family (`d` for `dv12.0.13`): a short run of letters,
+/// digits and `-_.`, like the tags it is matched against.
+fn valid_tag_prefix(p: &str) -> bool {
+    !p.is_empty()
+        && p.len() <= 32
+        && p.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
 /// Read an optional source without failing the whole file on one Tocsin no
 /// longer knows. Wago was supported once and dropped (its API key is a paid
 /// Patreon perk), so a `tocsin.toml` override or an install record may still
@@ -125,6 +138,31 @@ impl SourceRef {
             }
         }
         out
+    }
+
+    /// Whether every field is one Tocsin would derive itself, so a source
+    /// read from a file someone else may have written (an imported addon
+    /// list) is safe to put in a URL: GitHub names, slugs and tag prefixes
+    /// of their own character sets, ids above zero, and a manual page the
+    /// browser rule accepts (`https://`, after the `http://` upgrade).
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::Github {
+                owner,
+                repo,
+                tag_prefix,
+            } => {
+                github::valid_segment(owner)
+                    && github::valid_segment(repo)
+                    && tag_prefix.as_deref().map_or(true, valid_tag_prefix)
+            }
+            Self::CurseForge { id } | Self::WowInterface { id } => *id > 0,
+            Self::CurseForgeSlug { slug } => curseforge::valid_slug(slug),
+            Self::Tukui { slug } => tukui::valid_slug(slug),
+            Self::Manual { url } => {
+                url.len() <= MAX_MANUAL_URL && crate::http::browser_url(&self.web_url()).is_some()
+            }
+        }
     }
 
     /// The preferred source from the `.toc`, if any.
@@ -369,6 +407,50 @@ fn not_found(e: SourceError) -> SourceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_sources_tocsin_would_derive_are_valid() {
+        let gh = |owner: &str, repo: &str, tag_prefix: Option<&str>| SourceRef::Github {
+            owner: owner.into(),
+            repo: repo.into(),
+            tag_prefix: tag_prefix.map(str::to_string),
+        };
+        assert!(gh("LoyalFTW", "Midnight-Routine", None).is_valid());
+        assert!(gh("LoyalFTW", "Midnight-Routine", Some("d")).is_valid());
+        // An imported list must not steer a request elsewhere.
+        assert!(!gh("..", "repos", None).is_valid());
+        assert!(!gh("a/b", "c", None).is_valid());
+        assert!(!gh("a", "c?x=1", None).is_valid());
+        assert!(!gh("a", "b", Some("d/../")).is_valid());
+        assert!(SourceRef::CurseForge { id: 61284 }.is_valid());
+        assert!(!SourceRef::CurseForge { id: 0 }.is_valid());
+        assert!(!SourceRef::WowInterface { id: 0 }.is_valid());
+        assert!(SourceRef::CurseForgeSlug {
+            slug: "auctionator".into()
+        }
+        .is_valid());
+        assert!(!SourceRef::CurseForgeSlug {
+            slug: "../mods".into()
+        }
+        .is_valid());
+        assert!(SourceRef::Tukui { slug: "elvui".into() }.is_valid());
+        assert!(!SourceRef::Tukui {
+            slug: "elv ui".into()
+        }
+        .is_valid());
+        // Zygor's page, as old `.toc` files write it, is upgraded and kept.
+        let zygor = SourceRef::Manual {
+            url: "http://zygorguides.com/".into(),
+        };
+        assert!(zygor.is_valid());
+        for bad in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "https://user@evil.example/",
+        ] {
+            assert!(!SourceRef::Manual { url: bad.into() }.is_valid(), "{bad}");
+        }
+    }
 
     #[test]
     fn resolves_from_toc_in_order() {
