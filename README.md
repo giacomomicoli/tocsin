@@ -358,6 +358,35 @@ forgets the folder. Nothing on disk is touched, and you can add it again any
 time. In *Settings → Theme* you can choose between a dark look
 (*Void*, the default) and a light one (*Sunwell*).
 
+### Moving your addons to another PC
+
+Copying `Interface\AddOns` by hand works, but Tocsin can do it cleanly:
+every addon downloaded fresh from where it comes from, nothing copied.
+
+1. On the old PC, select the game in the sidebar, then *Settings → Move
+   addons → Export Retail list…* (the button names the game) and save the
+   file somewhere you can carry it: a USB stick, a cloud folder, an email to
+   yourself. It is a small text file listing each addon, where it comes
+   from and the version you had, plus what you told Tocsin in its settings
+   (a source you set, an addon you ignore). Nothing else: no keys, no paths.
+2. On the new PC, install Tocsin, add the game folder, and add your
+   CurseForge key if you had one (addons only CurseForge has need it).
+3. *Settings → Move addons → Import list…* and pick the file. Tocsin shows
+   what it would do before downloading anything: which addons it will
+   install, which ones you have to install by hand (Zygor and other addons
+   whose site has no download for apps, or addons with no known source,
+   each with an *Open* button when there is a page), and which are already
+   there. Press **Install** to go ahead, or **Cancel**.
+
+Addons are installed in their latest version, not the one you had, and a
+family (Routine and Routine Data, the BigWigs modules) comes along as one.
+An addon whose zip would replace folders you already have is not installed
+by the import: it says so, and you can install it from *Get addons*, which
+asks first.
+
+Your settings and profiles (the `WTF` folder) are not moved: copy `WTF` by
+hand if you want them, with the game closed.
+
 ## CurseForge key (optional, but recommended)
 
 GitHub, WoWInterface and Tukui answer anyone. CurseForge only answers people
@@ -428,9 +457,10 @@ and start a keyring and open Tocsin again.
 - It writes only in your `AddOns` folder (the addons, plus three hidden
   folders for downloads in progress, previous versions and disabled addons),
   in its own settings file (`%APPDATA%\tocsin`, or `~/.config/tocsin` on
-  Linux) and cache (`%LOCALAPPDATA%\tocsin`, or `~/.cache/tocsin`), and your
-  keys go to Windows' Credential Manager or to your Linux desktop's keyring.
-  It never writes into `WTF`.
+  Linux) and cache (`%LOCALAPPDATA%\tocsin`, or `~/.cache/tocsin`), and in
+  the addon list file you choose when you export one; your keys go to
+  Windows' Credential Manager or to your Linux desktop's keyring. It never
+  writes into `WTF`.
 - It never installs anything without you pressing a button.
 
 The details, for those who want them, are in
