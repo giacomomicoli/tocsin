@@ -87,6 +87,9 @@ struct Discover {
     /// Show only results a site confirms for this game client, and those
     /// installed already; `false` shows everything found.
     strict: bool,
+    /// The sort and the sites chosen in the filter bar. Kept while an addon
+    /// page is open, like the list's scroll; reset by a new search.
+    view: search::SearchView,
     /// A downloaded result that would replace folders already on disk,
     /// waiting for the user to say "Replace" or "Cancel".
     confirm: Option<Box<PendingInstall>>,
@@ -546,6 +549,10 @@ pub enum Message {
     /// Show only results a site confirms for this game client (`true`), or
     /// everything found.
     DiscoverStrict(bool),
+    /// Order the results fetched this way.
+    DiscoverSort(search::Sort),
+    /// Show this site's results too, or no longer (`None`: every site).
+    DiscoverSite(Option<search::Site>),
     /// The release of a fresh install is known: (name, result). Downloaded
     /// right away unless its zip is large; then the user is asked first. A
     /// failure carries the source when it has nothing to download at all.
@@ -1200,6 +1207,11 @@ impl App {
                 }
                 self.discover.searching = false;
                 self.discover.outcome = outcome;
+                // A sort or a site chosen for the last answer may not fit
+                // this one (its sites differ, "most stars" may mean
+                // nothing): a new search starts from the search order and
+                // every site. "Confirmed for" stays: it is about the game.
+                self.discover.view = search::SearchView::default();
                 self.discover_offset = AbsoluteOffset::default();
                 self.load_icons()
             }
@@ -1360,6 +1372,9 @@ impl App {
                 self.discover.strict = strict;
                 Task::none()
             }
+            Message::DiscoverSort(sort) => self.arrange(|v| v.sort = sort),
+            Message::DiscoverSite(Some(site)) => self.arrange(|v| v.toggle(site)),
+            Message::DiscoverSite(None) => self.arrange(search::SearchView::all_sites),
             Message::Prepared(name, Err((e, site_only))) => {
                 self.transfer = None;
                 // Its row says "Site only" from now on, instead of an Install
@@ -2061,6 +2076,7 @@ impl App {
         d.searched = None;
         d.tip = None;
         d.strict = false;
+        d.view = search::SearchView::default();
         if let Some(batch) = d.icon_batch.take() {
             cancel_icons(&mut self.icons, batch);
         }

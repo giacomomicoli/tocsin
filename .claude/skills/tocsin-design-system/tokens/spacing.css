@@ -29,6 +29,7 @@
   --pad-sidebar: 18px 14px 14px; /* space::SIDEBAR_PAD */
   --gap-page: 14px;            /* space::PAGE_GAP */
   --gap-row: 8px;              /* space::ROW_GAP */
+  --gap-group: 24px;           /* space::GROUP_GAP: between groups of chips on one line */
   --indent-child: 24px;        /* space::CHILD_INDENT */
 
   --w-sidebar: 240px;          /* space::SIDEBAR_W */

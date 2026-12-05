@@ -75,6 +75,7 @@ pub mod space {
     pub const CONTENT_PAD: u16 = 20;
     pub const PAGE_GAP: u32 = 14;
     pub const ROW_GAP: u32 = 8;
+    pub const GROUP_GAP: u32 = 24; // between groups of chips on one line (the search filter bar)
     pub const ROW_PAD: [u16; 2] = [12, 14];
     pub const ROW_CHILD_PAD: [u16; 2] = [10, 14];
     pub const CHILD_INDENT: f32 = 24.0;
