@@ -24,7 +24,17 @@ Prefer not to run a downloaded program? The same build takes three commands
 from the source, on either system: see
 [Building it yourself](https://github.com/giacomomicoli/tocsin#building-it-yourself).
 
-### What's new in 0.5.0
+### What's new in 0.5.1
+
+A fix for the copy installed from the Microsoft Store.
+
+- **The Store's copy no longer offers to check for a new Tocsin.** The Store
+  keeps that copy up to date, so the *Check for Tocsin updates* button added
+  in 0.5.0 pointed at the wrong download there. *Settings → Tocsin* now shows
+  the version and says the Store updates it. The zip and the Linux build
+  keep the button. ([#65](https://github.com/giacomomicoli/tocsin/pull/65))
+
+### New in 0.5.0
 
 Four things you asked for: moving your addons to another PC, sorting and
 filtering search results, folding addon families, and checking for a new
