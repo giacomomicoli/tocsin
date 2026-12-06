@@ -475,6 +475,9 @@ pub struct App {
     discover_offset: AbsoluteOffset,
     /// The "Check for Tocsin updates" button in Settings.
     app_release: settings::AppRelease,
+    /// Running from the Microsoft Store's package: the Store updates it, so
+    /// Settings offers no release check (`desktop::installed_from_store`).
+    from_store: bool,
     /// Settings' *Move addons*: the imported list and its installs.
     moving: moving::Moving,
 }
@@ -701,6 +704,8 @@ impl App {
             library_offset: AbsoluteOffset::default(),
             discover_offset: AbsoluteOffset::default(),
             app_release: settings::AppRelease::default(),
+            // One look beside the exe, like the config read just above.
+            from_store: tocsin_core::desktop::installed_from_store(),
             moving: moving::Moving::default(),
         };
 

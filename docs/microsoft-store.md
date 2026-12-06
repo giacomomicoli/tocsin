@@ -56,6 +56,9 @@ both checks accept it. No certificate to buy.
   when the app is uninstalled.
 - **Updates.** The Store updates the app. Tocsin itself still never updates
   itself.
+  Its *Settings → Tocsin* section says so instead of offering *Check for
+  Tocsin updates*, which would point at the zip on GitHub
+  (`desktop::installed_from_store`).
 - **Unchanged.** The `AddOns` folder the user picks, the `.tocsin-*`
   folders, Credential Manager and the network surface are those of the zip:
   the package runs with `runFullTrust` and asks for no other capability.

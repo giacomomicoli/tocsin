@@ -196,7 +196,7 @@ impl App {
     pub(super) fn update_app_release(&mut self, msg: AppReleaseMsg) -> Task<Message> {
         match msg {
             AppReleaseMsg::Check => {
-                if matches!(self.app_release, AppRelease::Checking) {
+                if self.from_store || matches!(self.app_release, AppRelease::Checking) {
                     return Task::none();
                 }
                 self.app_release = AppRelease::Checking;
@@ -237,6 +237,9 @@ impl App {
     /// out, Open to its page on GitHub (a link built by the core, never one
     /// from the answer).
     fn version_section(&self) -> Element<'_, Message> {
+        if self.from_store {
+            return self.store_version_section();
+        }
         let checking = matches!(self.app_release, AppRelease::Checking);
         let status = match &self.app_release {
             AppRelease::Checked(verdict) => format!("· {}", verdict_short(verdict)),
@@ -274,6 +277,20 @@ impl App {
             )
             .spacing(theme::space::ROW_GAP)
             .align_y(Alignment::Center),
+        ]
+        .spacing(theme::space::SECTION_GAP)
+        .into()
+    }
+
+    /// The same section for the Store's copy: the Store updates it, so there
+    /// is no button sending the user to the zip on GitHub.
+    fn store_version_section(&self) -> Element<'_, Message> {
+        column![
+            section_title("Tocsin"),
+            description("Installed from the Microsoft Store, which keeps it up to date."),
+            text(format!("Tocsin {RUNNING}"))
+                .size(size::CONTROL)
+                .font(theme::MONO),
         ]
         .spacing(theme::space::SECTION_GAP)
         .into()
