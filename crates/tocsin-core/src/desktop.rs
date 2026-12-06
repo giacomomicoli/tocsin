@@ -41,6 +41,35 @@ fn missing_dialog(portal: bool, zenity: bool) -> Option<&'static str> {
     (!portal && !zenity).then_some(NO_FOLDER_DIALOG)
 }
 
+/// Whether this copy of Tocsin runs from the Microsoft Store's package.
+///
+/// The Store keeps that copy up to date, so the Settings button that sends
+/// the user to GitHub's release page would point them at the zip instead, and
+/// the Store's policies don't want an app to offer updates of its own. A
+/// packaged app lives in `C:\Program Files\WindowsApps\<package>\`, beside
+/// its `AppxManifest.xml`: both are checked, and only for presence. Nothing is
+/// read. Always `false` off Windows.
+pub fn installed_from_store() -> bool {
+    #[cfg(windows)]
+    return std::env::current_exe().is_ok_and(|exe| {
+        let manifest = exe.with_file_name("AppxManifest.xml");
+        is_store_install(&exe.to_string_lossy(), manifest.is_file())
+    });
+    #[cfg(not(windows))]
+    false
+}
+
+/// The decision, apart from the probes: under a `WindowsApps` folder and
+/// next to a package manifest. A zip unpacked into a folder that happens to
+/// be called `WindowsApps` has no manifest beside it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_store_install(exe: &str, manifest_beside: bool) -> bool {
+    manifest_beside
+        && exe
+            .split(['\\', '/'])
+            .any(|part| part.eq_ignore_ascii_case("WindowsApps"))
+}
+
 #[cfg(target_os = "linux")]
 mod linux {
     use std::time::Duration;
@@ -92,5 +121,20 @@ mod tests {
         assert_eq!(missing_dialog(true, false), None);
         assert_eq!(missing_dialog(false, true), None);
         assert_eq!(missing_dialog(true, true), None);
+    }
+
+    /// The Store installs Tocsin under `WindowsApps`, with its manifest
+    /// beside the exe; the zip runs from wherever the user unpacked it.
+    #[test]
+    fn only_the_store_package_counts_as_a_store_install() {
+        let store = r"\\?\C:\Program Files\WindowsApps\FakeJack.Tocsin_0.5.0.0_x64__abc123\tocsin.exe";
+        assert!(is_store_install(store, true));
+        assert!(is_store_install(&store.to_lowercase(), true));
+        assert!(!is_store_install(store, false));
+        assert!(!is_store_install(
+            r"C:\Users\me\Downloads\tocsin-v0.5.0-windows-x64\tocsin.exe",
+            true
+        ));
+        assert!(!is_store_install(r"C:\Games\MyWindowsApps\tocsin.exe", true));
     }
 }

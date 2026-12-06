@@ -239,7 +239,10 @@ that way:
   as every link. Nothing is downloaded and the program never replaces
   itself: its releases are not signed, and the checksum sits beside the zip
   on the same release, so an updater would trust whoever controls the
-  release.
+  release. The Store's copy has no button and sends no request: the Store
+  updates it. It is told apart at start-up by the exe's path (under
+  `WindowsApps`) and an `AppxManifest.xml` beside it, checked for presence
+  only, nothing read (`desktop::installed_from_store`).
 - Redirects are checked before they are followed: an API request stays on
   the host it was sent to, and a download may only hop between the
   providers' own hosts (GitHub → its asset CDN, say), over HTTPS, three hops

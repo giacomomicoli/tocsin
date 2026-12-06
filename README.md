@@ -380,6 +380,7 @@ GitHub for the newest release and says whether it is newer than yours. If
 it is, **Open** takes you to its release page, and downloading it is up to
 you, as the first time. (Why not an automatic update: the releases are not
 signed, see [Why the releases aren't signed](#why-the-releases-arent-signed).)
+
 ### Moving your addons to another PC
 
 Copying `Interface\AddOns` by hand works, but Tocsin can do it cleanly:
